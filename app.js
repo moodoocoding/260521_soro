@@ -283,15 +283,14 @@ const CONTESTS_DATA = [
     month: 10,
     monthText: "10월",
     period: "추후 안내 예정",
-    summary: "zepquiz에 접속하여 저작권 문제를 풀고, 완료 후 아래에서 참여 확인 버튼을 눌러주세요!",
-    description: "올바른 저작권 사용에 관한 문제를 해결하는 온라인 퀴즈 이벤트입니다. 제공된 zepquiz 방에 입장하여 퀴즈 문제를 풀고, 완료 후 아래의 <strong>'참여 완료' 버튼</strong>을 눌러 참가를 확인해 주세요. <strong style=\"display: block; margin-top: 8px; color: #e63946;\">※ 반드시 학교 구글 아이디로 로그인해서 문제를 풀어야만 제출이 인정됩니다!</strong>",
+    summary: "zepquiz에 접속하여 한글날 문제를 풀고, 완료 후 아래에서 참여 확인 버튼을 눌러주세요!",
+    description: "한글날을 주제로 한 온라인 퀴즈 이벤트입니다. 제공된 zepquiz 방에 입장하여 퀴즈 문제를 풀고, 완료 후 아래의 <strong>'참여 완료' 버튼</strong>을 눌러 참가를 확인해 주세요.",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
-      "퀴즈 내용: 저작권",
-      "제한 사항: <strong style=\"color: #e63946;\">학교 구글 아이디로 로그인하여 문제 풀 것</strong>",
+      "퀴즈 내용: 한글날",
       "참여 방법: 퀴즈를 다 풀면 아래 '참여 완료' 버튼을 클릭",
       "특별 혜택: 학급 모든 친구가 제출할 경우 과자 지급",
-      "젭퀴즈 링크: <span class=\"contest-link-disabled\" style=\"color: #808088; font-style: italic;\">젭퀴즈 5회차 링크는 아직 등록되지 않았습니다 (준비 중).</span>"
+      "젭퀴즈 링크: <a href=\"https://quiz.zep.us/play/BzjwOw\" target=\"_blank\" class=\"contest-link\">zepquiz 바로가기 (https://quiz.zep.us/play/BzjwOw)</a>"
     ],
     evaluationCriteria: [
       { category: "퀴즈 완료 여부", desc: "제시된 퀴즈를 끝까지 정상적으로 풀었는지 확인합니다.", weight: "60%" },
@@ -402,16 +401,17 @@ const CONTESTS_DATA = [
     title: "디지털 필사",
     month: 10,
     monthText: "10월",
-    summary: "한글날이 있는 10월, 우리 글의 아름다움을 디지털 펜이나 키보드로 깊이 새겨봅니다.",
-    description: "선정된 멋진 시 구절이나 명문장을 온전히 읽고, 이를 손글씨나 태블릿 펜으로 필사하여 제출하거나 타이핑을 통한 감상을 남깁니다. 한글의 시각적 멋과 문장의 가치를 음미하는 시간입니다.",
+    summary: "한글날이 있는 10월, 우리 글의 아름다움을 디지털로 필사하고 완성한 화면을 스크린샷으로 제출합니다.",
+    description: "선정된 멋진 시 구절이나 명문장을 디지털 펜이나 키보드로 정성껏 필사한 뒤, 완성된 화면을 스크린샷으로 저장해 제출하는 활동입니다. 한글의 시각적 멋과 문장의 가치를 음미하는 시간입니다.",
     rules: [
       "참가 대상: 아름다운 한글을 사랑하는 3~6학년 학생 누구나",
-      "제출 방식: [선택 1] 디지털 기기(아이패드, 갤럭시탭 등)로 필사한 이미지 파일 제출, [선택 2] 제공되는 양식에 타자로 텍스트 타이핑 제출",
+      "제출 방식: 디지털 펜이나 키보드로 필사한 화면을 스크린샷으로 저장하여 이미지 파일 제출",
+      "제출물: 필사가 완성된 화면의 스크린샷(PNG/JPG)",
       "특별 혜택: 학급 인원의 2/3 이상이 참여하였을 경우 학급 전체에 소정의 기념품을 지급합니다."
     ],
-    submissionType: "image_or_text",
-    inputLabel: "필사 작품 또는 감상",
-    placeholder: "필사한 손글씨 이미지(PNG/JPG)를 업로드하거나 아래 텍스트 상자에 마음을 담아 입력해주세요.",
+    submissionType: "image",
+    inputLabel: "필사 작품 스크린샷",
+    placeholder: "PNG, JPG 형식의 스크린샷 이미지 (최대 5MB)",
     icon: `<svg class="card-visual-svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 20h30M12 32h20" />
       <path d="M38 10h14v44H12c-2.2 0-4-1.8-4-4V12c0-2.2 1.8-4 4-4h26v2" />
@@ -2724,6 +2724,7 @@ function openContestDetails(contestId) {
   const status = getContestStatus(contest);
   const targetId = contest.id;
   document.getElementById("form-contest-id").value = targetId;
+  updateSubmissionFormLabels(contest);
 
   // Zepquiz side panel size extension
   const contestDrawer = document.getElementById("contest-drawer");
@@ -2754,7 +2755,7 @@ function openContestDetails(contestId) {
   // Show 3rd tab for all contests (hide for zepquiz as requested)
   const tabGallery = document.getElementById("drawer-tab-gallery");
   if (tabGallery) {
-    if (contest.id.startsWith("zepquiz")) {
+    if (contest.id.startsWith("zepquiz") || contest.id === "transcription") {
       tabGallery.style.display = "none";
     } else {
       tabGallery.style.display = "flex";
@@ -2890,6 +2891,7 @@ async function checkAndRenderSubmissionArea(contest) {
   const formContainer = document.getElementById("submission-form-container");
   const subForm = document.getElementById("submission-form");
   const authNotice = document.getElementById("auth-required-notice");
+  updateSubmissionFormLabels(contest);
   formContainer.classList.remove("has-existing-submission");
   formContainer.classList.add("is-loading");
 
@@ -3109,12 +3111,9 @@ function getGradientForContest(id) {
 // ====================================================
 // GENERATE CUSTOM SUBMISSION FIELD FORM TYPES
 // ====================================================
-function setupDynamicFormFields(contest) {
-  const container = document.getElementById("dynamic-fields-container");
-  container.innerHTML = "";
+function updateSubmissionFormLabels(contest) {
   const submitBtn = document.getElementById("submit-btn");
   const formTitle = document.querySelector("#submission-form-container .form-title");
-
   const isZep = contest.id.startsWith("zepquiz");
 
   if (formTitle) {
@@ -3125,6 +3124,12 @@ function setupDynamicFormFields(contest) {
     submitBtn.style.display = contest.id === "pixelart" ? "none" : "block";
     submitBtn.textContent = isZep ? "참여 완료하기" : "작품 제출 완료하기";
   }
+}
+
+function setupDynamicFormFields(contest) {
+  const container = document.getElementById("dynamic-fields-container");
+  container.innerHTML = "";
+  updateSubmissionFormLabels(contest);
 
   if (contest.submissionType === "image" && contest.id === "pixelart") {
     // ===== PIXEL ART EXTENDED EDITOR UI =====
@@ -3356,7 +3361,7 @@ function setupDynamicFormFields(contest) {
         <input type="file" id="submission-file" accept="image/*" style="display: none;" required>
       </div>
       <div id="upload-preview-wrapper" style="display: none;"></div>
-      <span class="error-message">응모할 디자인 시안 이미지를 꼭 업로드해 주세요.</span>
+      <span class="error-message">제출할 이미지 파일을 업로드해 주세요.</span>
     `;
     setupFileUploader();
   }
