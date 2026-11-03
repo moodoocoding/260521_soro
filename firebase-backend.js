@@ -4,8 +4,7 @@
 // app.js 의 callBackend() 가 쓰던 Apps Script 액션 이름과 응답 모양을
 // 그대로 흉내 냅니다. 그래서 화면 코드는 손대지 않고 백엔드만 갈아끼울 수 있습니다.
 //
-// 주소 뒤에 ?backend=firebase 를 붙일 때만 동작합니다.
-// 기본값은 여전히 Apps Script 입니다.
+// 기본 백엔드입니다. ?backend=sheets를 명시한 탭에서만 옛 백엔드를 씁니다.
 // ============================================================
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
@@ -29,11 +28,6 @@ const firebaseConfig = {
   appId: "1:961856422255:web:8c67a9148e3e233631a89a",
   storageBucket: "soro-migration-test.firebasestorage.app"
 };
-
-// 비밀번호 초기화만 담당하는 기존 Apps Script 주소.
-// 학생 데이터는 전부 Firestore 에 있고, 이 주소는 "선생님이 초기화를 승인할 때"만 쓰입니다.
-const SHEETS_HELPER_URL = atob("aHR0cHM6Ly9zY3JpcHQuZ29vZ2xlLmNvbS9tYWNyb3Mvcy9BS2Z5Y2J4OGpvNzZtSmt4U2o1dWIteXN4U1VGaE9HSV9VM3kyRG4tdzRYa3JISXg5U05pbWV0a0V0WGN2aGZjZ3FTdFlzUHovZXhlYw==");
-const TEMP_PASSWORD_HINT = "a1234567!";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -202,8 +196,9 @@ function toEntry(d) {
 }
 
 let currentProfile = null;   // 로그인한 학생의 users/{uid} 내용
+let temporaryLoginPassword = null; // 초기화 후 로그인한 비밀번호. 새 비밀번호와 비교할 때만 사용합니다.
 onAuthStateChanged(auth, async user => {
-  if (!user) { currentProfile = null; return; }
+  if (!user) { currentProfile = null; temporaryLoginPassword = null; return; }
   const snap = await getDoc(doc(db, "users", user.uid));
   currentProfile = snap.exists() ? { uid: user.uid, ...snap.data() } : { uid: user.uid };
 });
@@ -226,7 +221,9 @@ const actions = {
     if (!_rawPassword) return fail("비밀번호를 확인할 수 없습니다.");
     try {
       await signInWithEmailAndPassword(auth, await emailOf(userKey), _rawPassword);
+      currentProfile = null;
       const p = await requireProfile();
+      temporaryLoginPassword = p?.mustChangePassword ? _rawPassword : null;
       // 이 수정 이전에 가입한 계정도 로그인 한 번으로 색인이 채워집니다.
       // 이전해 온 계정은 해시 비교만 하고 끝나므로 추가 통신이 없습니다.
       ensureAccountIndex(userKey, auth.currentUser.uid);
@@ -511,30 +508,11 @@ const actions = {
     } catch (e) { return fail("관리자 권한이 필요합니다."); }
   },
 
-  // Firebase Auth 는 비밀번호 변경에 본인 세션이나 관리자 권한을 요구하는데,
-  // 비밀번호를 잊은 학생에게는 둘 다 없습니다. 서버(Cloud Functions)가 있으면 대신
-  // 바꿔줄 수 있지만 그건 결제 계정이 필요합니다.
-  // 그래서 "학생이 요청 → 선생님이 처리" 방식으로 만들었습니다.
+  // 학생용 초기화는 동일 사이트의 Vercel API에서 즉시 처리합니다.
+  // 공통 호출 경로(app.js)와 직접 호출 모두 같은 함수를 사용합니다.
   async resetPassword({ userKey }) {
     if (!userKey) return fail("학년/반/번호/이름을 정확히 입력해 주세요.");
-
-    // 선생님 승인 없이 바로 초기화합니다.
-    // 비밀번호 변경에는 관리자 권한이 필요한데 브라우저에는 없으므로,
-    // 소유자 권한을 가진 Apps Script 가 대신 처리합니다.
-    // 실제 계정은 Apps Script 가 이메일로 찾습니다 — 로그인하지 못한 학생도
-    // 자기 uid 를 알 필요가 없습니다.
-    try {
-      const r = await fetch(SHEETS_HELPER_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: JSON.stringify({ action: "selfResetPassword", userKey })
-      });
-      const res = await r.json();
-      if (res.status !== "success") return fail(res.message || "초기화에 실패했습니다.");
-      return ok({ tempPassword: res.tempPassword, message: res.message });
-    } catch (e) {
-      return fail("초기화 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-    }
+    return window.resetFirebasePassword(userKey);
   },
 
   // 관리자: 초기화 기록 읽기 (예전에는 승인 대기 목록이었습니다)
@@ -560,7 +538,7 @@ const actions = {
   },
 
   // [삭제됨] approvePasswordReset — 승인 단계를 없애면서 쓰지 않게 되었습니다.
-  // 초기화는 학생이 요청한 즉시 Apps Script 가 처리하고, 아래 getPasswordResets 는
+  // 초기화는 학생이 요청한 즉시 Vercel API가 처리하고, 아래 getPasswordResets 는
   // 이제 "승인 대기 목록" 이 아니라 "초기화된 기록" 을 읽습니다.
 
   async changeOwnPassword({ newPassword }) {
@@ -569,13 +547,14 @@ const actions = {
     if (!newPassword || newPassword.length < 6) {
       return fail("비밀번호는 6자 이상으로 정해 주세요.");
     }
-    if (newPassword === TEMP_PASSWORD_HINT) {
+    if (newPassword === temporaryLoginPassword || newPassword === "a1234567!") {
       return fail("임시 비밀번호와 다른 비밀번호로 정해 주세요.");
     }
     try {
       await updatePassword(me, newPassword);
       await updateDoc(doc(db, "users", me.uid), { mustChangePassword: false });
       currentProfile = null;   // 프로필을 다시 읽도록 비웁니다
+      temporaryLoginPassword = null;
       return ok({ message: "새 비밀번호가 설정되었습니다." });
     } catch (e) {
       if (e.code === "auth/requires-recent-login") {

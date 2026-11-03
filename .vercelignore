@@ -1,0 +1,11 @@
+.git/
+.vercel/
+.env*
+node_modules/
+public/
+doc/backup/
+tests/
+scripts/live-reset-smoke.mjs
+*service-account*.json
+*serviceAccount*.json
+*-firebase-adminsdk-*.json

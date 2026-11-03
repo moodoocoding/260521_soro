@@ -33,7 +33,32 @@ const BACKEND_MODE = (() => {
   }
 })();
 
+// 학생용 초기화는 Firebase SDK 로딩을 기다리지 않고 같은 사이트의 API를 호출합니다.
+// Vercel 서버가 Firebase Admin SDK로 바로 처리하며 교사 승인은 필요하지 않습니다.
+async function resetFirebasePassword(userKey) {
+  try {
+    const response = await fetch("/api/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ userKey })
+    });
+    const result = await response.json();
+    if (response.ok && result.status === "success" && typeof result.tempPassword === "string" && result.tempPassword) {
+      return result;
+    }
+    return { status: "error", message: result.message || "초기화에 실패했습니다. 잠시 후 다시 시도해 주세요." };
+  } catch (e) {
+    console.error("비밀번호 초기화 서버 연결 실패");
+    return { status: "error", message: "초기화 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요." };
+  }
+}
+
 async function callBackend(payload) {
+  if (BACKEND_MODE === "firebase" && payload?.action === "resetPassword") {
+    return resetFirebasePassword(payload.userKey);
+  }
+
   if (BACKEND_MODE === "firebase") {
     // 페이지가 열리자마자 부르는 호출(공모전 잠금 조회 등)은 모듈보다 먼저 도착합니다.
     // 예전에는 그대로 실패해서, 잠금 정보를 못 받은 채 기본값으로 화면이 그려졌습니다.
@@ -1324,10 +1349,8 @@ async function handleSignUp(grade, classNum, number, name, password) {
   }
 }
 
-// REST API or Local Password Reset
-// [Firestore 백엔드] 학생은 스스로 비밀번호를 바꿀 수 없으므로(로그인이 안 되니까)
-// 선생님께 초기화 요청만 보냅니다. 선생님이 승인하면 임시 비밀번호가 발급되고,
-// 그걸로 로그인한 뒤 아래 openForcePasswordChange() 에서 직접 새 비밀번호를 정합니다.
+// 학생이 입력한 정보로 서버에서 즉시 초기화하고 임시 비밀번호를 발급합니다.
+// 교사 승인 없이 로그인한 뒤 openForcePasswordChange()에서 새 비밀번호를 정합니다.
 async function requestPasswordReset(grade, classNum, number, name) {
   const userKey = `${grade}_${classNum}_${number}_${name}`;
   showToast("비밀번호를 초기화하는 중...", "info");
@@ -1350,7 +1373,7 @@ async function requestPasswordReset(grade, classNum, number, name) {
   return true;
 }
 
-// 선생님이 초기화해준 학생이 임시 비밀번호로 들어왔을 때,
+// 학생이 스스로 초기화하고 임시 비밀번호로 들어왔을 때,
 // 자기 비밀번호를 직접 정하도록 하는 화면입니다.
 // 로그인된 상태라 서버 없이 브라우저에서 바로 변경됩니다.
 function openForcePasswordChange() {
@@ -1492,7 +1515,7 @@ async function handleLogin(grade, classNum, number, name, password) {
       if (activeContest) openContestDetails(activeContest.id);
       showToast(`${name} 학생, 로그인 성공을 환영합니다! 🚀`, "success");
 
-      // 선생님이 비밀번호를 초기화해준 학생이면, 들어오자마자 새 비밀번호를 정하게 합니다.
+      // 초기화 후 임시 비밀번호로 들어왔으면 바로 새 비밀번호를 정하게 합니다.
       if (BACKEND_MODE === "firebase") {
         const need = await callBackend({ action: "needsPasswordChange" });
         if (need.status === "success" && need.required) {
@@ -5256,9 +5279,8 @@ function setupEventListeners() {
       const loginSubmitBtn = document.querySelector("#login-form button[type='submit']");
 
       // 1. 비밀번호 확인 입력창이 아직 안 보이는 상태 (초기화 모드 진입 시점)
-      // [Firestore 백엔드] 학생이 여기서 새 비밀번호를 직접 정할 수는 없습니다.
-      // 로그인이 안 되는 상태라 Firebase 가 변경을 허용하지 않기 때문입니다.
-      // 대신 선생님께 요청을 보내고, 승인 후 임시 비밀번호로 들어와서 직접 정하게 됩니다.
+      // [Firestore 백엔드] 학생 정보로 서버에 즉시 초기화를 요청합니다.
+      // 교사 승인 없이 임시 비밀번호를 받고, 로그인 후 새 비밀번호를 정합니다.
       if (BACKEND_MODE === "firebase") {
         document.querySelectorAll("#login-form .form-group").forEach(g => g.classList.remove("has-error"));
 
