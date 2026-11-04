@@ -1361,16 +1361,60 @@ async function requestPasswordReset(grade, classNum, number, name) {
     return false;
   }
 
-  // 임시 비밀번호를 바로 알려 줍니다. 선생님을 거치지 않으므로 이 화면이
-  // 학생이 임시 비밀번호를 알 수 있는 유일한 곳입니다.
-  alert(
-    `비밀번호를 초기화했습니다.\n\n` +
-    `임시 비밀번호:   ${result.tempPassword}\n\n` +
-    `이 비밀번호로 로그인하면 새 비밀번호를 직접 정하게 됩니다.`
-  );
+  // 로그인 정보는 유지하고 임시 비밀번호만 채웁니다. 저장소에는 기록하지 않습니다.
+  document.getElementById("login-password").value = result.tempPassword;
+  openTemporaryPasswordDialog(result.tempPassword);
   showToast("초기화했습니다. 임시 비밀번호로 로그인해 주세요.", "success");
-  closeAuthDrawer();
   return true;
+}
+
+function openTemporaryPasswordDialog(tempPassword) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "temporary-password-dialog";
+  dialog.setAttribute("aria-labelledby", "temporary-password-title");
+  dialog.setAttribute("aria-describedby", "temporary-password-guide");
+  dialog.innerHTML = `
+    <h2 id="temporary-password-title">비밀번호를 초기화했어요</h2>
+    <p id="temporary-password-guide">아래 비밀번호를 드래그해서 선택하거나<br>복사 버튼을 눌러 주세요.</p>
+    <label for="temporary-password-value">임시 비밀번호</label>
+    <div class="temporary-password-row">
+      <input id="temporary-password-value" type="text" readonly autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="button" class="btn btn-secondary" id="temporary-password-copy">복사</button>
+    </div>
+    <p class="temporary-password-status" role="status" aria-live="polite"></p>
+    <p class="temporary-password-hint">로그인 칸에도 자동으로 넣어두었어요.<br>로그인하면 새 비밀번호를 직접 정할 수 있어요.</p>
+    <button type="button" class="btn btn-primary btn-block" id="temporary-password-continue">로그인하러 가기</button>
+  `;
+  const field = dialog.querySelector("#temporary-password-value");
+  const copyButton = dialog.querySelector("#temporary-password-copy");
+  const status = dialog.querySelector(".temporary-password-status");
+  field.value = tempPassword;
+
+  copyButton.addEventListener("click", async () => {
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(field.value);
+      copied = true;
+    } catch {
+      // Clipboard API를 사용할 수 없어도 직접 선택·복사가 가능합니다.
+      field.focus();
+      field.select();
+      try { copied = document.execCommand("copy"); } catch { /* 직접 복사 안내 */ }
+    }
+    status.textContent = copied ? "임시 비밀번호를 복사했어요." : "선택된 비밀번호를 직접 복사해 주세요. (Ctrl+C / ⌘C)";
+    copyButton.textContent = copied ? "복사 완료" : "복사";
+  });
+
+  dialog.querySelector("#temporary-password-continue").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    field.value = "";
+    dialog.remove();
+    document.querySelector("#login-form button[type='submit']")?.focus();
+  }, { once: true });
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  field.focus();
+  field.select();
 }
 
 // 학생이 스스로 초기화하고 임시 비밀번호로 들어왔을 때,

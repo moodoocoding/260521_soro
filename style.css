@@ -4846,10 +4846,43 @@ body[data-admin-mode="zepquiz"] .zepquiz-gauge-track {
 
 
 
-/* ----------------------------------------------------
-   비밀번호 초기화 후 새 비밀번호 설정 화면
-   선생님이 초기화해준 학생이 임시 비밀번호로 들어오면 뜹니다.
-   ---------------------------------------------------- */
+/* 선택·복사가 가능한 임시 비밀번호 안내창 */
+.temporary-password-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  margin: auto;
+  padding: 28px 24px;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 16px 60px rgba(0, 0, 0, 0.35);
+}
+
+.temporary-password-dialog::backdrop { background: rgba(8, 8, 10, 0.8); }
+.temporary-password-dialog h2 { margin: 0 0 12px; font-size: 1.2rem; }
+.temporary-password-dialog p { font-size: 0.88rem; line-height: 1.6; color: var(--text-secondary); }
+.temporary-password-dialog label { display: block; margin: 22px 0 8px; font-size: 0.8rem; font-weight: 700; }
+.temporary-password-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.temporary-password-row input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: 1rem ui-monospace, SFMono-Regular, Consolas, monospace;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.temporary-password-row input:focus-visible { outline: 2px solid #7fbbaf; outline-offset: 2px; }
+.temporary-password-row button { flex: 0 0 auto; }
+.temporary-password-dialog .temporary-password-status { min-height: 1.6em; margin: 8px 0; }
+.temporary-password-hint { margin: 0 0 22px; }
+
+/* 비밀번호 초기화 후 새 비밀번호 설정 화면 */
 .force-pw-modal {
   position: fixed;
   inset: 0;
