@@ -1,3 +1,5 @@
+import { activeRef, findEnrollment, verifyCode } from "./school-year.mjs";
+import { FIRST_YEAR, YearError } from "./roster.mjs";
 import { createHash, randomBytes } from "node:crypto";
 
 const ACCOUNT_COOLDOWN_MS = 60_000;
@@ -12,26 +14,32 @@ export class ResetError extends Error {
   }
 }
 
-export function parseStudentKey(userKey) {
+export function parseStudentKey(userKey, year = FIRST_YEAR) {
   const match = typeof userKey === "string" &&
-    userKey.match(/^([3-6])_([1-9]\d?)_([1-9]\d{0,2})_([^\r\n\u0000-\u001f]{1,80})$/u);
-  if (!match || match[4].trim() !== match[4]) {
+    userKey.match(/^([1-6])_([1-9]\d?)_([1-9]\d{0,2})_([^\r\n\u0000-\u001f]{1,80})$/u);
+  if (!match || (year === FIRST_YEAR && +match[1] < 3) || match[4].trim() !== match[4]) {
     throw new ResetError(400, "학년/반/번호/이름을 정확히 입력해 주세요.");
   }
   return { userKey, grade: match[1], classNum: match[2], number: match[3], name: match[4] };
 }
 
 // No teacher approval or login is required. Only the server has Auth admin access.
-export async function resetStudentPassword(userKey, { auth, db, now = Date.now }) {
-  const identity = parseStudentKey(userKey);
-  if (userKey === TEACHER_USER_KEY) {
+export async function resetStudentPassword(userKey, { auth, db, now = Date.now }, { year = FIRST_YEAR, code } = {}) {
+  const identity = parseStudentKey(userKey, year);
+  if (year === FIRST_YEAR && userKey === TEACHER_USER_KEY) {
     throw new ResetError(403, "이 계정은 학생용 초기화 기능을 사용할 수 없습니다.");
   }
   const email = "u" + createHash("sha256").update(userKey).digest("hex").slice(0, 24) + "@soro.local";
   let account;
   try {
     // Email lookup also works for students whose uid changed after migration.
-    account = await auth.getUserByEmail(email);
+    if (year === FIRST_YEAR) {
+      account = await auth.getUserByEmail(email);
+    } else {
+      const enrollment = await findEnrollment(db,year,userKey);
+      if (!enrollment?.data().registered) throw new ResetError(403, "학생 정보와 선생님이 발급한 일회용 코드를 확인하세요.");
+      account = await auth.getUser(enrollment.id);
+    }
   } catch (error) {
     if (error.code === "auth/user-not-found") {
       throw new ResetError(404, "해당 정보로 가입된 계정이 없습니다. 입력한 정보를 다시 확인해 주세요.");
@@ -53,9 +61,12 @@ export async function resetStudentPassword(userKey, { auth, db, now = Date.now }
   // Durable counters: cold starts and concurrent server instances share the limit.
   // Do not limit by IP: a classroom can share one public school IP address.
   await db.runTransaction(async transaction => {
-    const [profile, accountLimit, hourLimit] = await transaction.getAll(
-      profileRef, accountLimitRef, hourLimitRef
+    const [profile, accountLimit, hourLimit, current] = await transaction.getAll(
+      profileRef, accountLimitRef, hourLimitRef, activeRef(db)
     );
+    if ((current.exists ? current.data().year : FIRST_YEAR) !== year) {
+      throw new ResetError(409, "새로고침 후 현재 학년도로 다시 요청하세요.");
+    }
     if (!profile.exists) {
       throw new ResetError(404, "학생 계정 정보를 찾을 수 없습니다. 입력한 정보를 다시 확인해 주세요.");
     }
@@ -72,13 +83,17 @@ export async function resetStudentPassword(userKey, { auth, db, now = Date.now }
       throw new ResetError(429, "초기화 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
         Math.ceil(((hour + 1) * 3_600_000 - time) / 1000));
     }
+    if (year > FIRST_YEAR) {
+      const ref = await verifyCode(transaction, db, year, account.uid, code, "reset");
+      transaction.delete(ref);
+    }
     transaction.set(accountLimitRef, { lastAttempt: time });
     transaction.set(hourLimitRef, { count: count + 1 });
     // Set the flag and audit record BEFORE Auth changes, so a successful reset
     // always has a record and prompts the student to choose a new password.
     transaction.update(profileRef, { mustChangePassword: true });
     transaction.set(recordRef, {
-      ...identity, uid: account.uid, requestedAt: resetAt, resetAt,
+      ...identity, year, uid: account.uid, requestedAt: resetAt, resetAt,
       status: "processing", source: "vercel"
     });
   });
@@ -126,11 +141,13 @@ export async function handlePasswordResetRequest(request, getServices) {
     let payload;
     try { payload = JSON.parse(text); }
     catch { throw new ResetError(400, "잘못된 요청 형식입니다."); }
-    const identity = parseStudentKey(payload?.userKey);
+    const year = payload?.year ?? FIRST_YEAR;
+    if (!Number.isInteger(year) || year < FIRST_YEAR) throw new ResetError(400, "학년도를 확인하세요.");
+    const identity = parseStudentKey(payload?.userKey,year);
     const services = getServices();
-    return json(await resetStudentPassword(identity.userKey, services), 200);
+    return json(await resetStudentPassword(identity.userKey, services, {year,code:payload.code}), 200);
   } catch (error) {
-    if (error instanceof ResetError) {
+    if (error instanceof ResetError || error instanceof YearError) {
       const headers = error.retryAfter ? { "Retry-After": String(error.retryAfter) } : {};
       return json({ status: "error", message: error.message }, error.status, headers);
     }

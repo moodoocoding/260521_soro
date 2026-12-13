@@ -2,9 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="학생들을 위한 6대 연간 공모전 및 이벤트 접수 포털. 간편하게 학년, 반, 번호로 가입 후 키링 공모전, 안전사고 예방 컷툰, 디지털 필사 등 다양한 대회에 응모해보세요.">
-  <title>SORO | 학생 연간 이벤트 공모전 포털</title>
+  <title>소로 학생 공모전 | 청주소로초등학교</title>
   
   <!-- Preconnect and Load Premium Web Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400;700&family=East+Sea+Dokdo&family=Nanum+Brush+Script&family=Nanum+Pen+Script&family=Gamja+Flower&family=Yeon+Sung&family=Song+Myung&family=Poor+Story&family=Gaegu&family=Kirang+Haerang&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=1.5.1">
+  <link rel="stylesheet" href="style.css?v=4.0.0">
 
   <!-- Firestore 백엔드. 이제 기본값이며, ?backend=sheets 로만 옛 백엔드를 씁니다.
        (app.js 의 BACKEND_MODE 와 판단 기준이 같아야 합니다) -->
@@ -40,7 +40,7 @@
         });
         var s = document.createElement("script");
         s.type = "module";
-        s.src = "firebase-backend.js?v=10";
+        s.src = "firebase-backend.js?v=11";
         // 모듈을 아예 못 받아온 경우에도 기다리는 쪽이 멈추지 않게 풀어 줍니다.
         s.onerror = function () { window.__soroFirebaseResolve && window.__soroFirebaseResolve(); };
         document.head.appendChild(s);
@@ -48,31 +48,34 @@
     })();
   </script>
 </head>
-<body class="dark-theme">
-  <!-- Dynamic Noise Overlay for aesthetic texture -->
-  <div class="bg-noise"></div>
-
-  <!-- Header Section -->
+<body class="light-theme" id="top">
   <header class="app-header">
     <div class="header-container">
-      <div class="logo-area">
+      <a class="logo-area" href="#top" aria-label="SORO 처음으로">
+        <svg width="37" height="37" viewBox="0 0 40 40" aria-hidden="true">
+          <path fill="#ff654c" d="M13 7Q20-6 27 7Q41 4 35 17Q47 25 33 29Q34 43 21 36Q10 45 8 31Q-6 30 4 18Q-2 6 13 7"/>
+          <path fill="none" stroke="#292337" stroke-width="2.7" stroke-linecap="round" d="M14 16v3m11-3v3m-10 5q5 6 10-1"/>
+        </svg>
         <span class="logo-text">SORO</span>
-        <span class="logo-divider">/</span>
-        <span class="logo-sub">STUDENTS</span>
-      </div>
-      
+      </a>
+      <nav aria-label="주요 메뉴">
+        <a href="#contests">공모전</a>
+        <a href="#postcard-hall-area">작품 전시관</a>
+      </nav>
       <!-- Dynamic Header Controls (Auth State Managed) -->
       <div class="header-controls">
+        <button class="btn btn-icon" id="theme-toggle" type="button" aria-label="어두운 화면으로 변경">
+          <svg id="theme-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"></svg>
+        </button>
         <div id="user-profile-badge" class="user-badge" style="display: none;">
-          <span class="user-avatar">👤</span>
-          <span id="user-info-text" class="user-info">3-2 15번 홍길동 학생</span>
+          <span id="user-info-text" class="user-info"></span>
         </div>
         
         <button id="admin-panel-trigger-btn" class="btn btn-secondary" style="display: none; align-items: center; justify-content: center; gap: 4px;">
-          ⚙️ 관리자
+          관리자
         </button>
         
-        <button id="lookup-toggle-btn" class="btn btn-secondary" aria-label="내 접수 확인하기" style="display: none;">
+        <button id="lookup-toggle-btn" class="btn btn-secondary" style="display: none;">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
             <polyline points="14 2 14 8 20 8"></polyline>
@@ -80,14 +83,14 @@
             <line x1="16" y1="17" x2="8" y2="17"></line>
             <polyline points="10 9 9 9 8 9"></polyline>
           </svg>
-          <span class="btn-text">내 접수 내역</span>
+          <span class="btn-text">내 접수 <span id="stat-my-submissions"></span></span>
         </button>
 
         <button id="auth-trigger-btn" class="btn btn-primary">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M13 12H3"></path>
           </svg>
-          <span class="btn-text">로그인 / 회원가입</span>
+          <span class="btn-text">로그인<span class="signup-label"> / 회원가입</span></span>
         </button>
         
         <button id="logout-btn" class="btn btn-secondary" style="display: none;">
@@ -102,42 +105,26 @@
     </div>
   </header>
 
-  <!-- Main Hero Section -->
   <main class="main-content">
-    <section class="hero">
-      <div class="hero-tag">ANNUAL CONTEST PORTAL</div>
-      <h1 class="hero-title">상상력을 현실로,<br><span class="highlight">SORO 학생 공모전</span></h1>
-      <p class="hero-subtitle">
-        매달 새롭게 열리는 6개의 창의 대회를 통해 여러분의 재능을 마음껏 펼쳐보세요. 
-        학년, 반, 번호로 간편하게 가입 후 단 한 번의 마우스 클릭으로 신속하게 작품을 응모할 수 있습니다.
-      </p>
-      
-      <div class="live-stats">
-        <div class="stat-item">
-          <span class="stat-label">현재 가동 월</span>
-          <span id="stat-current-month" class="stat-value">8월</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">진행 중인 대회</span>
-          <span id="stat-active-contests" class="stat-value">0개</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">내 총 제출작</span>
-          <span id="stat-my-submissions" class="stat-value">0개</span>
-        </div>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <p class="hero-tag"><b id="school-year">2026학년도</b> <span>청주소로초등학교</span></p>
+        <h1 id="page-title">소로 학생 <span>공모전</span></h1>
+        <p id="contest-summary" role="status">접수 상태를 확인하고 있어요.</p>
       </div>
+      <img src="asset/creative.svg" class="hero-art" alt="" width="480" height="220">
     </section>
 
-    <!-- Contest Cards Grid Section -->
-    <section class="contest-section">
+    <section class="contest-section" id="contests" aria-labelledby="contest-heading">
       <div class="section-header">
-        <h2 class="section-title">2026 연간 라인업</h2>
-        <p class="section-desc">각 대회 카드를 선택하여 안내 사항을 확인하고 응모해 보세요.</p>
+        <h2 id="contest-heading">공모전 둘러보기</h2>
+        <select id="contest-filter" aria-label="접수 상태별로 보기">
+          <option value="all">전체 보기</option>
+          <option value="active">접수 중</option>
+          <option value="closed">접수 마감</option>
+        </select>
       </div>
-
-      <div id="contests-grid" class="contests-grid">
-        <div class="loading-placeholder">대회 일정을 로드하고 있습니다...</div>
-      </div>
+      <div id="contests-grid" class="contests-grid"></div>
     </section>
 
     <!-- 독서 엽서 전시관 진입 섹션 -->
@@ -145,11 +132,11 @@
     <section class="postcard-hall-section" id="postcard-hall-area">
       <div class="postcard-hall-inner">
         <div class="postcard-hall-copy">
-          <h2>📖 독서 엽서 전시관</h2>
-          <p>친구들이 책에서 골라낸 문장으로 만든 캘리그라피 엽서를 감상하고, 마음을 남겨보세요.</p>
+          <h2>독서 엽서 전시관</h2>
+          <p>친구들이 좋아하는 책 속 문장을 엽서로 만나 보세요.</p>
         </div>
         <button type="button" class="btn-postcard-hall" onclick="openDIDExhibition()">
-          전시관 입장하기
+          엽서 보러 가기 →
         </button>
       </div>
     </section>
@@ -157,8 +144,8 @@
     <!-- 키링 명예의 전당 갤러리 섹션 -->
     <section class="keyring-gallery-section" id="keyring-gallery-area">
       <div class="keyring-gallery-header">
-        <h2>🏆 키링 명예의 전당 <span class="sub-title">실시간 아카이브</span></h2>
-        <p>2026. AI 디지털 선도학교 키링 공모전에 출품된 멋진 학생들의 작품들을 감상해 보세요.</p>
+        <h2>키링 명예의 전당</h2>
+        <p>키링 공모전에 출품한 작품을 누르면 크게 볼 수 있어요.</p>
       </div>
       <div class="keyring-ticker-container">
         <div class="keyring-ticker-track" id="keyring-ticker-track">
@@ -169,7 +156,7 @@
   </main>
 
   <!-- Sliding Drawer for Contest details & Application -->
-  <div id="contest-drawer" class="drawer" aria-hidden="true">
+  <div id="contest-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" class="drawer" aria-hidden="true">
     <div class="drawer-overlay" id="contest-drawer-overlay"></div>
     <div class="drawer-content">
       <button class="drawer-close-btn" id="contest-drawer-close" aria-label="닫기">
@@ -179,7 +166,7 @@
       </button>
       
       <div class="drawer-body">
-        <div class="drawer-header-visual" id="drawer-visual"></div>
+        <div class="drawer-header-visual" id="drawer-visual" aria-hidden="true"></div>
 
         <div class="drawer-meta">
           <span id="drawer-badge" class="badge">6월</span>
@@ -188,6 +175,8 @@
 
         <h2 id="drawer-title" class="drawer-title">키링 공모전</h2>
         <p id="drawer-summary" class="drawer-summary">나만의 예쁜 키링 디자인을 설계하고 실제 키링 굿즈로 탄생시킬 특별한 기회!</p>
+
+        <button type="button" class="btn btn-primary btn-block" id="go-to-entry">접수하러 가기 ↓</button>
 
         <!-- Drawer Tab Navigation -->
         <div class="drawer-tabs">
@@ -203,16 +192,9 @@
         </div>
 
         <!-- Application Form Area -->
-        <div class="submission-area" id="submission-form-container">
+        <div class="submission-area" id="submission-form-container" tabindex="-1">
           <h3 class="form-title">작품 접수하기</h3>
           
-          <!-- Not Logged In Alert Notice -->
-          <div id="auth-required-notice" class="auth-notice-box" style="display: none;">
-            <div class="auth-notice-icon">🔒</div>
-            <p>공모전 참가 및 접수는 로그인 후에 가능합니다.</p>
-            <button id="auth-redirect-btn" class="btn btn-primary">지금 로그인 / 회원가입하기</button>
-          </div>
-
           <form id="submission-form" novalidate style="display: none;">
             <input type="hidden" id="form-contest-id" name="contestId">
 
@@ -266,6 +248,8 @@
           <!-- Grade Filter Badges -->
           <div class="gallery-filter-bar" id="gallery-filter-bar">
             <button type="button" class="gallery-filter-badge active" data-grade="all">전체</button>
+            <button type="button" class="gallery-filter-badge" data-grade="1" data-new-grade hidden>1학년</button>
+            <button type="button" class="gallery-filter-badge" data-grade="2" data-new-grade hidden>2학년</button>
             <button type="button" class="gallery-filter-badge" data-grade="3">3학년</button>
             <button type="button" class="gallery-filter-badge" data-grade="4">4학년</button>
             <button type="button" class="gallery-filter-badge" data-grade="5">5학년</button>
@@ -282,7 +266,7 @@
   </div>
 
   <!-- Sliding Drawer for Looking up Submissions (Logged-in Only) -->
-  <div id="lookup-drawer" class="drawer" aria-hidden="true">
+  <div id="lookup-drawer" role="dialog" aria-modal="true" aria-label="내 접수 내역" class="drawer" aria-hidden="true">
     <div class="drawer-overlay" id="lookup-drawer-overlay"></div>
     <div class="drawer-content">
       <button class="drawer-close-btn" id="lookup-drawer-close" aria-label="닫기">
@@ -292,8 +276,9 @@
       </button>
 
       <div class="drawer-body">
-        <h2 class="drawer-title">내 접수 내역 확인</h2>
-        <p class="drawer-summary">회원님께서 현재까지 접수 완료하신 소중한 공모 작품 리스트입니다. 실시간 관리 및 취소가 가능합니다.</p>
+        <h2 class="drawer-title">내 접수 내역</h2>
+        <select id="lookup-year" aria-label="내 접수 학년도" hidden></select>
+        <p class="drawer-summary">제출한 작품을 확인하거나 접수를 취소할 수 있어요.</p>
         <div id="lookup-level-container" class="lookup-level-container"></div>
 
         <div id="lookup-results" class="lookup-results">
@@ -306,7 +291,7 @@
   </div>
 
   <!-- Sliding Drawer for Authentication (Login / Sign Up) -->
-  <div id="auth-drawer" class="drawer" aria-hidden="true">
+  <div id="auth-drawer" role="dialog" aria-modal="true" aria-label="로그인과 회원가입" class="drawer" aria-hidden="true">
     <div class="drawer-overlay" id="auth-drawer-overlay"></div>
     <div class="drawer-content">
       <button class="drawer-close-btn" id="auth-drawer-close" aria-label="닫기">
@@ -324,8 +309,8 @@
 
         <!-- 1. LOGIN PANEL -->
         <div id="login-panel" class="auth-panel">
-          <h2 class="auth-panel-title">소로 학생 로그인</h2>
-          <p class="auth-panel-desc">가입 시 등록한 학급 정보와 비밀번호로 로그인해 주세요.</p>
+          <h2 class="auth-panel-title">학생 로그인</h2>
+          <p class="auth-panel-desc">가입할 때 쓴 학년, 반, 번호와 이름을 입력해 주세요.</p>
           
           <form id="login-form" novalidate>
             <div class="form-group-row">
@@ -347,9 +332,6 @@
                 </select>
                 <span class="error-message">선택</span>
               </div>
-            </div>
-            
-            <div class="form-group-row">
               <div class="form-group">
                 <label for="login-number">번호</label>
                 <select id="login-number" required>
@@ -357,11 +339,11 @@
                 </select>
                 <span class="error-message">선택</span>
               </div>
-              <div class="form-group">
-                <label for="login-name">이름</label>
-                <input type="text" id="login-name" required placeholder="홍길동" autocomplete="name">
-                <span class="error-message">입력</span>
-              </div>
+            </div>
+            <div class="form-group">
+              <label for="login-name">이름</label>
+              <input type="text" id="login-name" required placeholder="이름만 입력해 주세요" autocomplete="name">
+              <span class="error-message">이름을 입력해 주세요.</span>
             </div>
 
             <div class="form-group">
@@ -376,15 +358,16 @@
               <span class="error-message">비밀번호가 일치하지 않습니다.</span>
             </div>
             
-            <button type="submit" class="btn btn-primary btn-block">로그인 완료</button>
-            <button type="button" id="auth-reset-pw-btn" class="btn btn-secondary btn-block" style="margin-top: 8px;">🔑 비밀번호 초기화</button>
+            <button type="submit" class="btn btn-primary btn-block">로그인</button>
+            <label id="teacher-choice" hidden><input type="checkbox" id="teacher-login"> 교직원은 기존 학급 정보로 로그인</label>
+            <button type="button" id="auth-reset-pw-btn" class="btn btn-secondary btn-block" style="margin-top: 8px;">비밀번호 초기화</button>
           </form>
         </div>
 
         <!-- 2. SIGN UP PANEL -->
         <div id="signup-panel" class="auth-panel" style="display: none;">
-          <h2 class="auth-panel-title">신규 회원가입</h2>
-          <p class="auth-panel-desc">아래의 가입 정보를 정확하게 입력해 주세요.</p>
+          <h2 class="auth-panel-title">처음 왔나요?</h2>
+          <p class="auth-panel-desc">내 학급 정보와 이름으로 계정을 만들어요.</p>
           
           <form id="signup-form" novalidate>
             <div class="form-group-row">
@@ -406,9 +389,6 @@
                 </select>
                 <span class="error-message">선택</span>
               </div>
-            </div>
-
-            <div class="form-group-row">
               <div class="form-group">
                 <label for="signup-number">번호</label>
                 <select id="signup-number" required>
@@ -416,20 +396,24 @@
                 </select>
                 <span class="error-message">선택</span>
               </div>
-              <div class="form-group">
-                <label for="signup-name">학생 이름</label>
-                <input type="text" id="signup-name" required placeholder="홍길동" autocomplete="name">
-                <span class="error-message">입력</span>
-              </div>
+            </div>
+            <div class="form-group">
+              <label for="signup-name">이름</label>
+              <input type="text" id="signup-name" required placeholder="이름만 입력해 주세요" autocomplete="name">
+              <span class="error-message">이름을 입력해 주세요.</span>
             </div>
 
             <div class="form-group">
               <label for="signup-password">비밀번호 설정</label>
-              <input type="password" id="signup-password" required placeholder="비밀번호 입력" autocomplete="new-password">
+              <input type="password" id="signup-password" required placeholder="비밀번호 6자 이상" autocomplete="new-password">
               <span class="error-message">비밀번호를 입력해주세요.</span>
             </div>
             
-            <button type="submit" class="btn btn-primary btn-block">가입 및 계정 생성</button>
+            <div id="signup-invite" class="form-group" hidden>
+              <label for="signup-code">선생님이 준 가입 코드</label>
+              <input id="signup-code" autocomplete="off" maxlength="20" placeholder="가입 코드를 입력하세요">
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">가입하기</button>
           </form>
         </div>
       </div>
@@ -452,6 +436,8 @@
           <!-- Grade filters inside DID -->
           <div class="did-filter-bar" id="did-filter-bar">
             <button type="button" class="did-filter-badge active" data-grade="all">전체</button>
+            <button type="button" class="did-filter-badge" data-grade="1" data-new-grade hidden>1학년</button>
+            <button type="button" class="did-filter-badge" data-grade="2" data-new-grade hidden>2학년</button>
             <button type="button" class="did-filter-badge" data-grade="3">3학년</button>
             <button type="button" class="did-filter-badge" data-grade="4">4학년</button>
             <button type="button" class="did-filter-badge" data-grade="5">5학년</button>
@@ -505,7 +491,7 @@
   </div>
 
   <!-- Administrator Panel Fullscreen Drawer -->
-  <div id="admin-drawer" class="drawer admin-fullscreen" aria-hidden="true">
+  <div id="admin-drawer" role="dialog" aria-modal="true" aria-label="관리자" class="drawer admin-fullscreen dark-theme" aria-hidden="true">
     <div class="drawer-overlay" id="admin-drawer-overlay"></div>
     <div class="drawer-content admin-layout-container">
       
@@ -515,7 +501,7 @@
           <span class="admin-sidebar-logo">⚙️</span>
           <div>
             <h2 class="admin-sidebar-title">관리자 대시보드</h2>
-            <p class="admin-sidebar-subtitle">SORO CONTEST SYSTEM v2.3.0</p>
+            <p class="admin-sidebar-subtitle">소로 학생 공모전</p>
           </div>
         </div>
 
@@ -529,6 +515,9 @@
           </button>
         </div>
         
+        <button type="button" id="btn-tab-year" class="year-tab" hidden>학년도 전환 · 학생 관리</button>
+        <details id="admin-summary" open>
+          <summary>접수 설정과 참여 현황</summary>
         <!-- 비밀번호 초기화 요청 (Firestore 백엔드에서만 표시) -->
         <div class="admin-lock-section" id="admin-pwreset-section" style="display: none;">
           <div class="admin-lock-head">
@@ -625,119 +614,71 @@
           </div>
         </div>
         
+        </details>
         <div class="admin-sidebar-footer">
           <button id="admin-sync-btn" class="admin-btn-sync">
-            🔄 원격 동기화
+            새로고침
           </button>
         </div>
       </aside>
 
         <!-- 우측 메인 콘텐츠 패널 -->
-      <main class="admin-main-panel">
+      <section class="admin-main-panel">
         
         <!-- 우측 상단 헤더 & 닫기 -->
         <div class="admin-main-header" style="position: relative;">
           <div style="position: relative; flex-grow: 1;">
             <div style="display: flex; align-items: center; gap: 12px;">
-              <h1 class="admin-main-title">공모전 데이터 센터</h1>
+              <h1 class="admin-main-title">제출 작품 관리</h1>
             </div>
-            <p class="admin-main-subtitle">제출 작품 및 심사 자료 통합 관리</p>
+            <p class="admin-main-subtitle">조건에 맞는 작품을 찾아 심사하거나 CSV로 저장하세요.</p>
 
           </div>
           <button class="admin-drawer-close-btn" id="admin-drawer-close" aria-label="닫기">×</button>
         </div>
 
         <!-- 공모전 메인 영역 -->
+        <div id="admin-year-area" hidden></div>
         <div id="admin-contest-main-area">
-          <!-- 통합 필터 및 액션 바 -->
-          <div class="admin-action-bar" style="display: flex; flex-direction: column; gap: 8px; align-items: stretch;">
-            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 12px; flex-wrap: wrap;">
-              <!-- 좌측: 필터 컨트롤러 그룹 -->
-              <div class="admin-filter-group" style="margin-bottom: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <!-- 심사 후보 여부 필터 -->
-                <div id="admin-star-filters" class="admin-filter-chips">
-                  <button class="admin-filter-chip active" data-filter="all">전체</button>
-                  <button class="admin-filter-chip" data-filter="starred">★ 후보작</button>
-                </div>
-                
-                <div class="admin-filter-divider"></div>
-                
-                <!-- 사은품 수령 여부 필터 -->
-                <div id="admin-prize-filters" class="admin-filter-chips">
-                  <button class="admin-filter-chip active" data-filter="all">전체 사은품</button>
-                  <button class="admin-filter-chip" data-filter="waiting">🎁 대기중</button>
-                  <button class="admin-filter-chip" data-filter="delivered">✅ 지급완료</button>
-                </div>
-                
-                <div class="admin-filter-divider"></div>
-
-                <!-- 공모전 필터 -->
-                <div id="admin-contest-filters" class="admin-filter-chips">
-                  <button class="admin-filter-chip active" data-filter="all">전체 공모전</button>
-                  <button class="admin-filter-chip" data-filter="keyring">🔑 키링</button>
-                  <button class="admin-filter-chip" data-filter="cuttoon">📰 컷툰</button>
-                  <button class="admin-filter-chip" data-filter="library">📚 도서관</button>
-                  <button class="admin-filter-chip" data-filter="transcription">✍️ 필사</button>
-                  <button class="admin-filter-chip" data-filter="pixelart">🎮 픽셀아트</button>
-                  <button class="admin-filter-chip" data-filter="sound_album">🎵 사운드</button>
-                </div>
-
-                <div class="admin-filter-divider"></div>
-
-                <!-- 아코디언 토글 버튼 -->
-                <button id="admin-filter-accordion-btn" class="admin-filter-chip" onclick="toggleAdminFilterAccordion()" style="display: flex; align-items: center; gap: 4px; border: 1px dashed rgba(255,255,255,0.15); background: none; color: var(--text-secondary); cursor: pointer;">
-                  🔍 상세필터 🔽
-                </button>
-              </div>
-
-              <!-- 우측: 검색 및 Excel 추출 -->
-              <div class="admin-search-export-group" style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
-                <div class="admin-search-wrapper">
-                  <svg class="admin-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                  </svg>
-                  <input type="text" id="admin-search-input" placeholder="학생 이름 또는 내용 검색...">
-                </div>
-
-                <!-- 뷰 모드 스위처 (갤러리/테이블) -->
-                <div class="admin-view-switcher" style="display: flex; background: rgba(255,255,255,0.05); border-radius: 8px; padding: 2px; border: 1px solid rgba(255,255,255,0.08);">
-                  <button class="admin-view-btn active" id="btn-view-gallery" onclick="setAdminViewMode('gallery')" title="갤러리 뷰" style="background: none; border: none; padding: 4px 8px; border-radius: 6px; cursor: pointer; color: white; display: flex; align-items: center; justify-content: center; font-size: 0.75rem;">
-                    🖼️ 갤러리
-                  </button>
-                  <button class="admin-view-btn" id="btn-view-table" onclick="setAdminViewMode('table')" title="테이블 뷰" style="background: none; border: none; padding: 4px 8px; border-radius: 6px; cursor: pointer; color: #808088; display: flex; align-items: center; justify-content: center; font-size: 0.75rem;">
-                    📋 표 뷰
-                  </button>
-                </div>
-
-                <button id="admin-export-csv-btn" class="admin-btn-export">
-                  <svg class="admin-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="7 10 12 15 17 10"></polyline>
-                    <line x1="12" y1="15" x2="12" y2="3"></line>
-                  </svg>
-                  Excel 추출
-                </button>
-              </div>
+          <label id="admin-year-label" hidden>작품 학년도 <select id="admin-year"></select><span></span></label>
+          <form class="admin-action-bar" id="admin-filters" role="search" aria-label="제출 작품 검색">
+            <div class="admin-filter-group">
+              <label>공모전
+                <select id="admin-contest-filters">
+                  <option value="all">전체 공모전</option>
+                </select>
+              </label>
+              <label>학년
+                <select id="admin-grade-selector">
+                  <option value="all">전체 학년</option>
+                </select>
+              </label>
+              <label>반
+                <select id="admin-class-selector" disabled>
+                  <option value="all">전체 반</option>
+                </select>
+              </label>
+              <label>심사
+                <select id="admin-star-filters">
+                  <option value="all">전체 작품</option>
+                  <option value="starred">후보작만</option>
+                </select>
+              </label>
+              <label>사은품
+                <select id="admin-prize-filters">
+                  <option value="all">전체 상태</option>
+                  <option value="waiting">지급 대기</option>
+                  <option value="delivered">지급 완료</option>
+                </select>
+              </label>
             </div>
-          </div>
-
-          <!-- 아코디언 접이식 상세 필터 영역 -->
-          <div id="admin-detail-filters-accordion" class="admin-detail-filters-accordion collapsed" style="padding: 0 16px 12px 16px; margin-top: -8px;">
-            <!-- 이중 분할 학급 필터 -->
-            <div class="admin-double-filter" style="margin-bottom: 0;">
-              <div id="admin-grade-selector" class="admin-capsule-group">
-                <button class="admin-capsule active" data-grade="all">전체 학년</button>
-                <button class="admin-capsule" data-grade="3">3학년</button>
-                <button class="admin-capsule" data-grade="4">4학년</button>
-                <button class="admin-capsule" data-grade="5">5학년</button>
-                <button class="admin-capsule" data-grade="6">6학년</button>
-              </div>
-              <div id="admin-class-selector" class="admin-capsule-group" style="display: none;">
-                <!-- 학년 클릭 시 동적으로 반 칩 등장 -->
-              </div>
+            <div class="admin-search-export-group">
+              <input type="search" id="admin-search-input" aria-label="학생 또는 작품 검색" placeholder="학생 이름, 책 제목, 작품 내용 검색">
+              <button type="button" class="btn btn-secondary" id="admin-reset-filters">필터 초기화</button>
+              <strong id="admin-results-count" role="status"></strong>
+              <button type="button" id="admin-export-csv-btn" class="admin-btn-export">CSV 저장</button>
             </div>
-          </div>
+          </form>
 
           <!-- 실시간 데이터 갤러리 뷰 -->
           <div class="admin-gallery-container" id="admin-gallery-view-wrapper">
@@ -746,15 +687,9 @@
             </div>
           </div>
 
-          <!-- 실시간 데이터 테이블 뷰를 담을 영역 (app.js 연동 대비용) -->
-          <div class="admin-gallery-container" id="admin-table-view-wrapper" style="display: none;">
-            <div style="padding: 20px; text-align: center; color: var(--text-secondary);">
-              표 뷰는 준비 중입니다.
-            </div>
-          </div>
         </div>
 
-        <!-- 3-1. 젭퀴즈 메인 영역 (기본 숨김) -->
+        <!-- 젭퀴즈 현황 -->
         <div id="admin-zepquiz-main-area" style="display: none; padding: 16px; overflow-y: auto; height: calc(100% - 70px);">
           <!-- 젭퀴즈 회차 관리 및 조회 컨트롤 바 -->
           <div class="admin-zepquiz-control-bar" style="display: flex; justify-content: space-between; align-items: center; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 12px 18px; margin-bottom: 20px; gap: 12px; flex-wrap: wrap;">
@@ -805,16 +740,17 @@
           </div>
         </div>
 
-      </main>
+      </section>
 
     </div>
   </div>
 
   <!-- Notification Toast Container -->
-  <div id="toast-container" class="toast-container"></div>
+  <div id="toast-container" role="status" class="toast-container"></div>
 
 
   <!-- Main JavaScript -->
-  <script src="app.js?v=3.8.1" defer></script>
+  <script src="app.js?v=4.0.0" defer></script>
+  <script src="school-ui.js?v=4.0.0" defer></script>
 </body>
 </html>

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 124" stroke="#25253d" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.4" fill="none">
+  <style>svg > g {display:none} svg > g:target {display:inline}</style>
+  <defs>
+    <path id="spark" fill="#fff" stroke-width="2.5" d="M0-10Q2-1 9 0Q2 2 0 10Q-2 2-9 0Q-2-1 0-10Z"/>
+    <g id="smile">
+      <path stroke-width="5.5" d="M-12-5v4m24-4v4"/>
+      <path d="M-5 4q5 7 10 0"/>
+    </g>
+  </defs>
+  <g id="sound_album">
+    <g transform="rotate(-12 99 60)">
+      <path fill="#ff7167" d="M57 75V55a43 43 0 0 1 86 0v20h-12V55a31 31 0 0 0-62 0v20z"/>
+      <path fill="#393754" d="M64 60q-18 0-18 11v13q0 12 18 12zm72 0q18 0 18 11v13q0 12-18 12z"/>
+      <rect fill="#ff8273" x="59" y="52" width="23" height="52" rx="10"/>
+      <rect fill="#ff8273" x="118" y="52" width="23" height="52" rx="10"/>
+      <path stroke="#ffe6bb" stroke-width="4" d="M67 61v18m59-18v18M73 35q9-13 26-16"/>
+    </g>
+    <path fill="#ffc642" d="M30 47V26l15-5v9l-10 3v16a7 6 0 1 1-5-2Zm139 31V61l16-5v9l-11 3v13a7 6 0 1 1-5-3Z"/>
+    <use href="#spark" x="158" y="23"/><use href="#spark" x="42" y="96"/>
+  </g>
+  <g id="transcription">
+    <g transform="rotate(-10 97 60)">
+      <rect x="54" y="16" width="82" height="94" rx="10" fill="#6d9ffa"/>
+      <rect x="62" y="24" width="66" height="72" rx="4" fill="#fffdf5"/>
+      <path d="M92 103h7M74 39h40M74 50h31" />
+      <path stroke="#db5442" d="M74 79q24-30 16-12t11 0q-3 12 6 9"/>
+    </g>
+    <g transform="rotate(34 138 52)">
+      <path fill="#ffcf50" d="M130 13q8-6 16 0v67l-8 18-8-18z"/>
+      <path fill="#fff0d5" d="M130 80h16l-8 18z"/><path fill="#ff7c79" d="M130 23V13q8-6 16 0v10z"/>
+      <path d="M130 29h16m-8 63v6"/>
+    </g>
+    <use href="#spark" x="33" y="42"/><use href="#spark" x="162" y="84"/>
+    <path stroke="#376ec6" stroke-width="4" d="m33 75 6 2m-4 10 5-2"/>
+  </g>
+  <g id="pixelart">
+    <g stroke="none" transform="translate(56 14) scale(8)">
+      <path fill="#25253d" d="M2 1h2v1h3V1h2V0h1v1h1v8h-1v1H9v1H2v-1H1V9H0V1h1V0h1z"/>
+      <path fill="#fff9e3" d="M1 1h1v1h1v1h5V2h1V1h1v8H9v1H2V9H1z"/>
+      <path fill="#f7ac45" d="M1 1h1v1h1v1h2v1H4v1H2v1H1zm9 0H9v1H8v1H7v1h1v1h2z"/>
+      <path fill="#25253d" d="M2 6h1v2H2zm6 0h1v2H8zM5 7h1v1H5zM4 8h1v1H4zm2 0h1v1H6z"/>
+      <path fill="#ff9582" d="M1 8h2v1H1zm7 0h2v1H8z"/>
+    </g>
+    <path fill="#ff7668" stroke-width="2.6" d="M151 29v-7h9v5h6v-5h9v7h4v8h-5v5h-6v5h-10v-5h-5v-5h-6v-8z"/>
+    <path stroke="#7353ca" stroke-width="5" stroke-linecap="square" d="M32 47h12m-6-6v12m120 24h12m-6-6v12"/>
+    <rect x="31" y="84" width="9" height="9" fill="#ffcb39" stroke-width="2"/>
+  </g>
+  <g id="keyring">
+    <g transform="rotate(20 100 66)">
+      <circle cx="100" cy="25" r="19" fill="#bad7fc"/>
+      <circle cx="100" cy="25" r="12"/>
+      <path fill="#ffbd33" d="M93 50q7-12 14 0l7 12 16 2q12 2 4 11l-12 12 3 16q2 11-9 6l-16-8-16 8q-11 5-9-6l3-16-12-12q-8-9 4-11l16-2z"/>
+      <path fill="#ffe46a" stroke="none" d="M93 53q7-11 14 0l6 11 16 2q8 1 3 6l-12 11 2 12q2 7-6 4l-16-8-16 8q-8 3-6-4l2-12-12-11q-5-5 3-6l16-2z"/>
+      <rect x="96" y="36" width="8" height="19" rx="4" fill="#fff"/>
+      <use href="#smile" x="100" y="80"/>
+    </g>
+    <path d="m64 37-9-8m6 18-12-1m25-16-1-9" stroke="#e65744" stroke-width="4"/>
+    <use href="#spark" x="152" y="67"/><use href="#spark" x="39" y="90"/>
+  </g>
+  <g id="library">
+    <g transform="rotate(-6 100 67)">
+      <path fill="#29a587" d="M44 35h112v68q-30-8-56 2-24-10-56-2z"/>
+      <path fill="#fffdf3" d="M50 24q24-6 50 8 26-14 50-8v70q-24-5-50 7-26-12-50-7z"/>
+      <path d="M100 32v69M61 40q14-2 27 4M61 53q14-2 27 4M61 66q10-2 18 1m33 3q12-6 26-4m-26 16q12-6 26-4" stroke-width="3"/>
+      <path fill="#ff7167" d="M118 25v30l10-8 10 6V21q-10 0-20 4z"/>
+    </g>
+    <use href="#spark" x="26" y="74"/><use href="#spark" x="169" y="38"/>
+    <path d="m28 32 6 5m2-16 5 8m128 46 7-3m-5 14 9 2" stroke="#228b76" stroke-width="4"/>
+  </g>
+  <g id="cuttoon">
+    <g transform="rotate(9 100 62)">
+      <rect fill="#fff" x="59" y="16" width="82" height="93" rx="6"/>
+      <path fill="#89cbff" d="M67 24h66v34H67z"/>
+      <path fill="#ffce42" d="M67 65h28v35H67z"/>
+      <path fill="#ffa4a0" d="M102 65h31v35h-31z"/>
+      <path d="m74 93 14-21m-4 21 4-7m-13-6 4-7"/>
+      <circle cx="118" cy="84" r="10" fill="#fff"/>
+    </g>
+    <path fill="#fff" d="M58 59Q31 54 37 32C42 8 89 6 94 27q7 22-17 29l1 13Z"/>
+    <path d="m63 25 2 10m2 10v.2" stroke-width="6"/>
+    <path d="m157 42 10-7m-6 17 14 1" stroke-width="4"/>
+    <use href="#spark" x="152" y="93"/><use href="#spark" x="30" y="80"/>
+  </g>
+  <g id="zepquiz">
+    <path fill="#ffe065" d="M81 65C76 28 155 21 156 62q4 24-17 32l5 15-24-11Q86 99 81 65Z"/>
+    <use href="#smile" x="128" y="72"/>
+    <path fill="#7db0ff" d="M60 81Q24 58 52 29C87-5 148 29 111 70Q97 84 78 83L49 98Z"/>
+    <path stroke-width="7" d="M68 41c3-19 31-8 18 4-5 4-7 4-7 10m0 12v.2"/>
+    <use href="#spark" x="154" y="23"/><use href="#spark" x="23" y="65"/>
+  </g>
+</svg>

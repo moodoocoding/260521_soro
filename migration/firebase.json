@@ -1,4 +1,5 @@
 {
+  "emulators": { "auth": { "port": 9099 }, "ui": { "enabled": false } },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

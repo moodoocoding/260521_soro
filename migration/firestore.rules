@@ -33,7 +33,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn()
              && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
+             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('admin', false) == true;
     }
 
     function isOwner(uid) {
@@ -67,6 +67,63 @@ service cloud.firestore {
              : contestUnlocked(contestId);
     }
 
+    // Only the server-side transaction can publish a new roster and year.
+    function legacy() {
+      return !settingExists('activeSchoolYear') ||
+        get(/databases/$(database)/documents/settings/activeSchoolYear).data.year == 2026;
+    }
+    function current(y) {
+      return string(get(/databases/$(database)/documents/settings/activeSchoolYear).data.year) == y;
+    }
+    function enrollment(y) {
+      return get(/databases/$(database)/documents/schoolYears/$(y)/enrollments/$(request.auth.uid)).data;
+    }
+    function student(y) {
+      return isSignedIn() && current(y) && string(request.auth.token.schoolYear) == y &&
+        enrollment(y).active && enrollment(y).registered;
+    }
+    function accepting(y, contest) {
+      let lock = contest == 'pixelart_draft' ? 'pixelart' : contest;
+      let key = lock.matches('^zepquiz_[1-6]$') ? 'zepquiz_active_round' : 'contest_lock_' + lock;
+      let state = get(/databases/$(database)/documents/schoolYears/$(y)/settings/$(key)).data;
+      return enrollment(y).grade >= state.get('minGrade', 3) &&
+        (key == 'zepquiz_active_round' ? lock == 'zepquiz_' + string(state.value) : state.value == false);
+    }
+    function correctStudent(y, d) {
+      let p = enrollment(y);
+      return d.year == int(y) && d.uid == request.auth.uid && d.studentName == p.name &&
+        d.studentGrade == p.grade && d.studentClass == p.classNum && d.studentNumber == p.number && d.userKey == p.userKey;
+    }
+    match /schoolYears/{y} {
+      match /enrollments/{uid} {
+        allow read: if isAdmin() || (current(y) && isOwner(uid));
+      }
+      match /settings/{key} {
+        allow read: if true;
+        allow write: if isAdmin() && current(y);
+      }
+      match /submissions/{id} {
+        allow read: if resource.data.contestId != 'pixelart_draft' || isAdmin() || isOwner(resource.data.uid);
+        function validEntry() {
+          let d = request.resource.data;
+          return student(y) && correctStudent(y,d) && id == d.contestId + '__' + request.auth.uid &&
+            accepting(y,d.contestId) && !d.keys().hasAny(['isStarred','prizeStatus','award']);
+        }
+        allow create: if validEntry() && !request.resource.data.data.keys().hasAny(['isStarred','prizeStatus','award']);
+        allow update: if (current(y) && isAdmin()) || (validEntry() && isOwner(resource.data.uid) &&
+          !request.resource.data.data.diff(resource.data.data).affectedKeys().hasAny(['isStarred','prizeStatus','award']));
+        allow delete: if (current(y) && isAdmin()) ||
+          (student(y) && isOwner(resource.data.uid) && accepting(y,resource.data.contestId));
+      }
+      match /reactions/{id} {
+        allow read: if true;
+        allow create: if student(y) && isOwner(request.resource.data.uid) &&
+          request.resource.data.type in ['read','art','heart'] &&
+          id == request.resource.data.submissionId + '__' + request.auth.uid + '__' + request.resource.data.type;
+        allow delete: if current(y) && (isAdmin() || (student(y) && isOwner(resource.data.uid)));
+      }
+    }
+
     // ---------- 학생 프로필 ----------
     // 비밀번호는 Firebase Auth가 관리하므로 여기엔 없습니다.
 
@@ -80,7 +137,8 @@ service cloud.firestore {
       allow read: if isOwner(uid) || isAdmin();
 
       // 가입: 자기 문서만, 그리고 uid가 본인이어야 합니다.
-      allow create: if isOwner(uid)
+      allow create: if legacy() && isOwner(uid)
+                    && request.resource.data.keys().hasOnly(['grade', 'classNum','number','name','userKey'])
                     && request.resource.data.keys().hasAll(['grade', 'classNum', 'number', 'name'])
                     && request.resource.data.grade is int
                     && request.resource.data.classNum is int
@@ -88,9 +146,10 @@ service cloud.firestore {
                     && request.resource.data.name is string;
 
       // 본인 프로필 수정은 가능하되, 관리자 표시는 스스로 붙일 수 없습니다.
-      allow update: if (isOwner(uid) && !('admin' in request.resource.data)) || isAdmin();
+      allow update: if isOwner(uid) && request.resource.data.mustChangePassword == false
+                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword']);
 
-      allow delete: if isAdmin();
+      allow delete: if legacy() && isAdmin();
     }
 
     // ---------- 제출물 ----------
@@ -105,7 +164,7 @@ service cloud.firestore {
       //    더 가리려면 공개용 사본 컬렉션을 따로 두어야 하며, 별도 결정 사항입니다.
       allow read: if true;
 
-      allow create: if isOwner(request.resource.data.uid)
+      allow create: if legacy() && isOwner(request.resource.data.uid)
                     && submissionId == request.resource.data.contestId + '__' + request.auth.uid
                     && contestAcceptsEntries(request.resource.data.contestId)
                     // 심사용 항목은 학생이 스스로 붙일 수 없습니다.
@@ -113,16 +172,16 @@ service cloud.firestore {
 
       // 본인이 다시 제출(덮어쓰기)하는 경우 — 접수 중일 때만.
       // 소유자와 공모전은 바꿀 수 없습니다.
-      allow update: if isAdmin()
+      allow update: if legacy() && (isAdmin()
                     || (isOwner(resource.data.uid)
                         && contestAcceptsEntries(resource.data.contestId)
                         && request.resource.data.uid == resource.data.uid
                         && request.resource.data.contestId == resource.data.contestId
                         && !request.resource.data.diff(resource.data)
                              .affectedKeys()
-                             .hasAny(['isStarred', 'prizeStatus', 'award']));
+                             .hasAny(['isStarred', 'prizeStatus', 'award'])));
 
-      allow delete: if isAdmin() || isOwner(resource.data.uid);
+      allow delete: if legacy() && (isAdmin() || isOwner(resource.data.uid));
     }
 
     // ---------- 감상 반응 ----------
@@ -132,7 +191,7 @@ service cloud.firestore {
     match /reactions/{reactionId} {
       allow read: if true;
 
-      allow create: if isSignedIn()
+      allow create: if legacy() && isSignedIn()
                     && isOwner(request.resource.data.uid)
                     && reactionId == request.resource.data.submissionId
                                      + '__' + request.auth.uid
@@ -147,7 +206,7 @@ service cloud.firestore {
 
       // 반응은 수정하지 않고 누르거나(생성) 취소(삭제)만 합니다.
       allow update: if false;
-      allow delete: if isOwner(resource.data.uid) || isAdmin();
+      allow delete: if legacy() && (isOwner(resource.data.uid) || isAdmin());
     }
 
     // ---------- 설정 ----------
@@ -157,7 +216,7 @@ service cloud.firestore {
       // 학생 화면이 공모전 상태를 알아야 하므로 공개 읽기입니다.
       allow read: if true;
       // 쓰기는 오직 관리자.
-      allow write: if isAdmin();
+      allow write: if key != 'activeSchoolYear' && legacy() && isAdmin();
     }
 
     // ---------- 계정 색인 ----------
@@ -174,11 +233,11 @@ service cloud.firestore {
       allow read: if isAdmin();
 
       // 본인 uid 만 기록할 수 있고, uid 외의 값은 넣을 수 없습니다.
-      allow create, update: if isSignedIn()
+      allow create, update: if legacy() && isSignedIn()
                             && request.resource.data.uid == request.auth.uid
                             && request.resource.data.keys().hasOnly(['uid']);
 
-      allow delete: if isAdmin();
+      allow delete: if legacy() && isAdmin();
     }
 
     // ---------- 비밀번호 초기화 기록 ----------

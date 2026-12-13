@@ -9,11 +9,11 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
   getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  signOut, onAuthStateChanged, updatePassword
+  signOut, onAuthStateChanged, updatePassword, signInWithCustomToken
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField,
-  collection, query, where, getDocs
+  collection, query, where, getDocs, getDocFromServer, onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
   getStorage, ref as storageRef, uploadString
@@ -32,6 +32,68 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const firstYear = 2026;
+let school = { year:firstYear };
+const yearRef = doc(db,"settings","activeSchoolYear");
+let initialized;
+function ready() {
+  if (!initialized) initialized = loadSchool().catch(e => { initialized = null; throw e; });
+  return initialized;
+}
+async function loadSchool() {
+  const snap = await getDocFromServer(yearRef);
+  if (snap.exists()) school = snap.data();
+  if (!Number.isInteger(school.year) || school.year < firstYear) throw Error("학년도 설정 오류");
+  await auth.authStateReady();
+  const saved = JSON.parse(localStorage.getItem("soro_current_user") || "null");
+  if (saved && ((saved.year ?? firstYear) !== school.year ||
+    (school.year > firstYear && (!saved.uid || saved.uid !== auth.currentUser?.uid)))) {
+    localStorage.removeItem("soro_current_user");
+    await signOut(auth);
+    window.location.reload();
+    throw Error("학년도 변경");
+  }
+  onSnapshot(yearRef, state => {
+    if (!state.metadata.fromCache && (state.data()?.year ?? firstYear) !== school.year) {
+      localStorage.removeItem("soro_current_user");
+      signOut(auth).finally(() => window.location.reload());
+    }
+  });
+}
+function section(name, year = school.year) {
+  if (!Number.isInteger(year) || year < firstYear || year > school.year) throw Error("학년도 오류");
+  return year === firstYear ? collection(db,name) : collection(db,"schoolYears",String(year),name);
+}
+
+async function schoolApi(body, admin = false) {
+  await ready();
+  const headers = { "Content-Type":"application/json" };
+  if (admin) {
+    if (!auth.currentUser) throw Error("관리자로 다시 로그인하세요.");
+    headers.Authorization = "Bearer " + await auth.currentUser.getIdToken();
+  }
+  const response = await fetch("/api/school-year", {
+    method:"POST", credentials:"same-origin", headers,
+    body:JSON.stringify({ ...body, year:school.year })
+  });
+  const result = await response.json();
+  if (!response.ok || result.status !== "success") throw Error(result.message || "학년도 요청에 실패했습니다.");
+  return result;
+}
+async function loginForYear(action, userKey, password, code) {
+  let res;
+  try { res = await schoolApi({ action,userKey,password,code }); }
+  catch (e) { return fail(e.message); }
+  const credential = await signInWithCustomToken(auth,res.token);
+  currentProfile = null;
+  const p = await requireProfile();
+  if (!p?.active || p.userKey !== userKey || p.admin) {
+    await signOut(auth);
+    return fail("현재 학년도 명단을 확인하세요.");
+  }
+  temporaryLoginPassword = p.mustChangePassword ? password : null;
+  return ok({ uid:credential.user.uid, year:school.year });
+}
 
 // ---------- userKey ↔ Firebase 식별자 ----------
 // migration/ 의 변환 스크립트와 반드시 같은 규칙이어야 합니다.
@@ -120,7 +182,8 @@ async function uploadDataUrls(uid, contestId, data) {
 
     const mime = (payload.slice(5).split(";")[0] || "").toLowerCase();
     const ext = EXT_BY_MIME[mime] || "bin";
-    const path = `submissions/${contestId}/${uid}/${field}.${ext}`;
+    const prefix = school.year === firstYear ? "" : "schoolYears/" + school.year + "/";
+    const path = prefix + `submissions/${contestId}/${uid}/${field}.${ext}`;
 
     await uploadString(storageRef(storage, path), payload, "data_url");
     out[field] = publicUrlFor(path);
@@ -197,25 +260,30 @@ function toEntry(d) {
 
 let currentProfile = null;   // 로그인한 학생의 users/{uid} 내용
 let temporaryLoginPassword = null; // 초기화 후 로그인한 비밀번호. 새 비밀번호와 비교할 때만 사용합니다.
-onAuthStateChanged(auth, async user => {
-  if (!user) { currentProfile = null; temporaryLoginPassword = null; return; }
-  const snap = await getDoc(doc(db, "users", user.uid));
-  currentProfile = snap.exists() ? { uid: user.uid, ...snap.data() } : { uid: user.uid };
-});
+onAuthStateChanged(auth, () => { currentProfile = null; temporaryLoginPassword = null; });
 
 async function requireProfile() {
-  if (currentProfile) return currentProfile;
   const u = auth.currentUser;
   if (!u) return null;
+  if (currentProfile?.uid === u.uid) return currentProfile;
   const snap = await getDoc(doc(db, "users", u.uid));
-  currentProfile = snap.exists() ? { uid: u.uid, ...snap.data() } : { uid: u.uid };
+  if (!snap.exists()) return null;
+  const p = snap.data();
+  if (school.year !== firstYear && !p.admin) {
+    const enrollment = await getDoc(doc(section("enrollments"), u.uid));
+    if (!enrollment.data()?.active) return null;
+    Object.assign(p, enrollment.data());
+  }
+  if (auth.currentUser?.uid !== u.uid) return null;
+  currentProfile = { ...p, uid:u.uid };
   return currentProfile;
 }
 
 // ---------- 액션 구현 ----------
 const actions = {
 
-  async login({ userKey, _rawPassword }) {
+  async login({ userKey, _rawPassword, _teacher }) {
+    if (school.year !== firstYear && !_teacher) return loginForYear("login", userKey, _rawPassword);
     // Apps Script 로는 해시를 보내지만, Firebase Auth 는 원문 비밀번호로 인증합니다.
     // 그래서 화면 코드가 _rawPassword 로 원문을 함께 실어 보냅니다.
     if (!_rawPassword) return fail("비밀번호를 확인할 수 없습니다.");
@@ -223,11 +291,15 @@ const actions = {
       await signInWithEmailAndPassword(auth, await emailOf(userKey), _rawPassword);
       currentProfile = null;
       const p = await requireProfile();
+      if (!p || (school.year !== firstYear && !p.admin)) {
+        await signOut(auth);
+        return fail("교직원 계정을 확인하세요.");
+      }
       temporaryLoginPassword = p?.mustChangePassword ? _rawPassword : null;
       // 이 수정 이전에 가입한 계정도 로그인 한 번으로 색인이 채워집니다.
       // 이전해 온 계정은 해시 비교만 하고 끝나므로 추가 통신이 없습니다.
-      ensureAccountIndex(userKey, auth.currentUser.uid);
-      const res = ok({ message: "인증 성공" });
+      if (school.year === firstYear) ensureAccountIndex(userKey, auth.currentUser.uid);
+      const res = ok({ message: "인증 성공", uid:p.uid, year:school.year });
       if (p && p.admin === true) res.adminToken = await auth.currentUser.getIdToken();
       return res;
     } catch (e) {
@@ -235,7 +307,8 @@ const actions = {
     }
   },
 
-  async signUp({ userKey, grade, classNum, number, name, _rawPassword }) {
+  async signUp({ userKey, grade, classNum, number, name, _rawPassword, _code }) {
+    if (school.year !== firstYear) return loginForYear("signup", userKey, _rawPassword, _code);
     if (!_rawPassword) return fail("비밀번호를 확인할 수 없습니다.");
     try {
       const cred = await createUserWithEmailAndPassword(auth, await emailOf(userKey), _rawPassword);
@@ -244,7 +317,7 @@ const actions = {
         name, userKey
       });
       await ensureAccountIndex(userKey, cred.user.uid);
-      return ok({ message: "가입 완료" });
+      return ok({ message: "가입 완료", uid:cred.user.uid, year:school.year });
     } catch (e) {
       if (e.code === "auth/email-already-in-use") return fail("이미 동일한 정보로 가입된 계정이 존재합니다.");
       return fail("가입에 실패했습니다.");
@@ -252,33 +325,40 @@ const actions = {
   },
 
   async getContestLocks() {
-    const snap = await getDocs(collection(db, "settings"));
-    const locks = {};
-    let activeRound = "3";
+    const snap = await getDocs(section("settings"));
+    const locks = {}, minGrades = {};
+    let activeRound = school.year === firstYear ? "3" : "0";
     snap.forEach(d => {
-      if (d.id.startsWith("contest_lock_")) locks[d.id.slice("contest_lock_".length)] = d.data().value === true;
+      if (d.id.startsWith("contest_lock_")) {
+        const id = d.id.slice("contest_lock_".length);
+        locks[id] = d.data().value !== false;
+        minGrades[id] = d.data().minGrade || 3;
+      }
       else if (d.id === "zepquiz_active_round") activeRound = String(d.data().value);
     });
-    return ok({ data: locks, activeRound });
+    return ok({ data: locks, activeRound, school, minGrades });
   },
 
-  async getAllSubmissions({ contestId }) {
+  async getAllSubmissions({ contestId, year = school.year }) {
     const q = contestId === "all"
-      ? collection(db, "submissions")
-      : query(collection(db, "submissions"), where("contestId", "==", contestId));
+      ? section("submissions",year)
+      : query(section("submissions",year), where("contestId", "==", contestId));
     const snap = await getDocs(q);
     return ok({ data: snap.docs.map(toEntry) });
   },
 
-  async getSubmissions({ studentUsername }) {
-    const snap = await getDocs(
-      query(collection(db, "submissions"), where("userKey", "==", studentUsername)));
-    return ok({ data: snap.docs.map(toEntry) });
+  async getSubmissions({ year = school.year }) {
+    if (!auth.currentUser) return fail("다시 로그인해 주세요.");
+    const snap = await getDocs(query(section("submissions",year), where("uid", "==", auth.currentUser.uid)));
+    return ok({ data:snap.docs.map(toEntry) });
   },
 
   async submitContest({ entry }) {
     const p = await requireProfile();
     if (!p) return fail("로그인이 필요합니다.");
+    if (school.year > firstYear && (p.admin || !p.active || p.userKey !== entry.studentUsername)) {
+      return fail("현재 학년도 학생 계정으로 다시 로그인하세요.");
+    }
     // 문서 ID 를 고정해 한 학생당 공모전별 1개만 남게 합니다.
     const id = `${entry.contestId}__${p.uid}`;
 
@@ -293,15 +373,21 @@ const actions = {
     }
 
     try {
-      await setDoc(doc(db, "submissions", id), {
+      if (school.year > firstYear) {
+        delete payload.isStarred;
+        delete payload.prizeStatus;
+        delete payload.award;
+      }
+      await setDoc(doc(section("submissions"), id), {
+        ...(school.year > firstYear ? { year:school.year } : {}),
         uid: p.uid,
         userKey: p.userKey || entry.studentUsername,
         contestId: entry.contestId,
         contestTitle: entry.contestTitle || "",
-        studentName: entry.studentName,
-        studentGrade: Number(entry.studentGrade),
-        studentClass: Number(entry.studentClass),
-        studentNumber: Number(entry.studentNumber),
+        studentName: p.name,
+        studentGrade: Number(p.grade),
+        studentClass: Number(p.classNum),
+        studentNumber: Number(p.number),
         timestamp: entry.timestamp,
         data: payload
       }, { merge: true });
@@ -322,13 +408,13 @@ const actions = {
     let target = id;
     if (!String(id).includes("__")) {
       const snap = await getDocs(
-        query(collection(db, "submissions"), where("userKey", "==", studentUsername || "")));
+        query(section("submissions"), where("userKey", "==", studentUsername || "")));
       const found = snap.docs.find(d => d.id === id || d.data().legacyId === id);
       if (!found) return fail("삭제 대상을 찾을 수 없음");
       target = found.id;
     }
     try {
-      await deleteDoc(doc(db, "submissions", target));
+      await deleteDoc(doc(section("submissions"), target));
       return ok({ message: "삭제 완료" });
     } catch (e) {
       return fail("삭제 권한이 없습니다.");
@@ -336,7 +422,7 @@ const actions = {
   },
 
   async getReactions({ studentUsername }) {
-    const snap = await getDocs(collection(db, "reactions"));
+    const snap = await getDocs(section("reactions"));
     const counts = {}, mine = {};
     // 반응은 실제 계정 uid 로 저장됩니다. 예전에는 여기서 uidOf(studentUsername) 으로
     // 비교해서, 이전 이후에 가입한 학생은 자기가 누른 하트가 눌리지 않은 것처럼
@@ -355,7 +441,7 @@ const actions = {
     const p = await requireProfile();
     if (!p) return fail("로그인이 필요합니다.");
     const id = `${submissionId}__${p.uid}__${reactionType}`;
-    const ref = doc(db, "reactions", id);
+    const ref = doc(section("reactions"), id);
     try {
       const snap = await getDoc(ref);
       if (snap.exists()) await deleteDoc(ref);
@@ -363,30 +449,30 @@ const actions = {
 
       // 바뀐 뒤의 개수를 세어 돌려줍니다.
       const all = await getDocs(
-        query(collection(db, "reactions"), where("submissionId", "==", submissionId), where("type", "==", reactionType)));
+        query(section("reactions"), where("submissionId", "==", submissionId), where("type", "==", reactionType)));
       return ok({ reacted: !snap.exists(), count: all.size });
     } catch (e) {
       return fail("반응을 저장하지 못했습니다.");
     }
   },
 
-  async updateContestLock({ contestId, isLocked }) {
+  async updateContestLock({ contestId, isLocked, minGrade = 3 }) {
     try {
-      await setDoc(doc(db, "settings", `contest_lock_${contestId}`), { value: !!isLocked });
+      await setDoc(doc(section("settings"), `contest_lock_${contestId}`), { value: !!isLocked, ...(school.year > firstYear ? { minGrade } : {}) });
       return ok({ message: "잠금 설정 완료" });
     } catch (e) { return fail("관리자 권한이 필요합니다."); }
   },
 
   async updateActiveZepRound({ activeRound }) {
     try {
-      await setDoc(doc(db, "settings", "zepquiz_active_round"), { value: String(activeRound) });
+      await setDoc(doc(section("settings"), "zepquiz_active_round"), { value: String(activeRound) });
       return ok({ message: "활성 회차 설정 완료" });
     } catch (e) { return fail("관리자 권한이 필요합니다."); }
   },
 
   async updateSubmissionStarStatus({ id, isStarred }) {
     try {
-      await updateDoc(doc(db, "submissions", id), {
+      await updateDoc(doc(section("submissions"), id), {
         "data.isStarred": !!isStarred,
         isStarred: deleteField()
       });
@@ -397,7 +483,7 @@ const actions = {
 
   async updateSubmissionPrizeStatus({ id, prizeStatus }) {
     try {
-      await updateDoc(doc(db, "submissions", id), {
+      await updateDoc(doc(section("submissions"), id), {
         "data.prizeStatus": prizeStatus,
         prizeStatus: deleteField()
       });
@@ -412,9 +498,9 @@ const actions = {
     const round = roundId || "zepquiz";
 
     const [usersSnap, subsSnap, settingsSnap] = await Promise.all([
-      getDocs(collection(db, "users")),
-      getDocs(query(collection(db, "submissions"), where("contestId", "==", round))),
-      getDocs(collection(db, "settings"))
+      getDocs(school.year === firstYear ? collection(db,"users") : section("enrollments")),
+      getDocs(query(section("submissions"), where("contestId", "==", round))),
+      getDocs(section("settings"))
     ]);
 
     // 학급 과자 지급 상태와 학생 정원 설정 읽기
@@ -434,9 +520,9 @@ const actions = {
       submitted.set(x.uid, { id: d.id, timestamp: x.timestamp || "", image: (x.data || {}).image || "" });
     });
 
-    const GRADE_CLASS_LIMITS = { 3: 6, 4: 7, 5: 6, 6: 5 };
+    const GRADE_CLASS_LIMITS = school.classes || { 3: 6, 4: 7, 5: 6, 6: 5 };
     const classes = {};
-    for (let g = 3; g <= 6; g++) {
+    for (const g of Object.keys(GRADE_CLASS_LIMITS).map(Number).filter(g => g >= 3)) {
       for (let c = 1; c <= (GRADE_CLASS_LIMITS[g] || 3); c++) {
         const key = `${g}-${c}`;
         const configured = classCounts[key];
@@ -454,7 +540,7 @@ const actions = {
     usersSnap.forEach(d => {
       const u = d.data();
       // 전시 전용으로 만든 계정(탈퇴 학생)은 참여율 집계에서 뺍니다.
-      if (u.inactive === true) return;
+      if (u.inactive || u.admin || u.active === false) return;
       const key = `${u.grade}-${u.classNum}`;
       const cls = classes[key];
       if (!cls) return;
@@ -477,6 +563,7 @@ const actions = {
   },
 
   async deleteUser({ userKey }) {
+    if (school.year > firstYear) return fail("학생 이력은 학년도별로 보존합니다.");
     // Auth 계정 삭제는 관리자 SDK 가 필요해 여기서는 못 합니다.
     // 프로필과 제출물만 지우고, 그 사실을 분명히 알립니다.
     try {
@@ -484,7 +571,7 @@ const actions = {
       // 삭제를 눌러도 아무것도 지워지지 않고 "삭제했습니다" 만 떴습니다.
       const hashed = await uidOf(userKey);
       const uid = await realUidFor(hashed);
-      const subs = await getDocs(query(collection(db, "submissions"), where("uid", "==", uid)));
+      const subs = await getDocs(query(section("submissions"), where("uid", "==", uid)));
       await Promise.all(subs.docs.map(d => deleteDoc(d.ref)));
       await deleteDoc(doc(db, "users", uid));
       await deleteDoc(doc(db, "accountIndex", hashed)).catch(() => {});
@@ -496,14 +583,14 @@ const actions = {
 
   async updateClassPrizeStatus({ roundId, classKey, prizeStatus }) {
     try {
-      await setDoc(doc(db, "settings", `zep_prize_${roundId || "zepquiz"}_${classKey}`), { value: prizeStatus });
+      await setDoc(doc(section("settings"), `zep_prize_${roundId || "zepquiz"}_${classKey}`), { value: prizeStatus });
       return ok({ message: "과자 지급 상태 업데이트 완료" });
     } catch (e) { return fail("관리자 권한이 필요합니다."); }
   },
 
   async updateClassStudentCount({ classKey, studentCount }) {
     try {
-      await setDoc(doc(db, "settings", `zep_student_count_${classKey}`), { value: parseInt(studentCount, 10) });
+      await setDoc(doc(section("settings"), `zep_student_count_${classKey}`), { value: parseInt(studentCount, 10) });
       return ok({ message: "학생 수 설정 완료" });
     } catch (e) { return fail("관리자 권한이 필요합니다."); }
   },
@@ -519,7 +606,7 @@ const actions = {
   async getPasswordResets() {
     try {
       const snap = await getDocs(collection(db, "passwordResets"));
-      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => (p.year || firstYear) === school.year);
       list.sort((a, b) => String(a.requestedAt).localeCompare(String(b.requestedAt)));
       return ok({ data: list });
     } catch (e) {
@@ -581,6 +668,7 @@ window.soroFirebase = {
       return fail(`아직 옮기지 않은 기능입니다: ${payload.action}`);
     }
     try {
+      await ready();
       return await fn(payload);
     } catch (e) {
       console.error(`[firebase] ${payload.action} 실패`, e);
@@ -588,6 +676,7 @@ window.soroFirebase = {
     }
   },
   signOut: () => signOut(auth),
+  schoolApi: body => schoolApi(body, true),
   auth, db
 };
 

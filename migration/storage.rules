@@ -10,6 +10,30 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    function activeYear() {
+      return firestore.get(/databases/(default)/documents/settings/activeSchoolYear).data.year;
+    }
+    function legacy() {
+      return !firestore.exists(/databases/(default)/documents/settings/activeSchoolYear) || activeYear() == 2026;
+    }
+    function media() {
+      return request.resource.size < 20 * 1024 * 1024 &&
+        request.resource.contentType.matches('(image|audio|video)/.*');
+    }
+    match /schoolYears/{y}/submissions/{contest}/{uid}/{fileName} {
+      allow read: if true;
+      // Only the server issues this year's token, after enrollment validation.
+      // A second document read checks the contest before replacing a file.
+      function open() {
+        let key = contest.matches('^zepquiz_[1-6]$') ? 'zepquiz_active_round' : 'contest_lock_' + contest;
+        let state = firestore.get(/databases/(default)/documents/schoolYears/$(y)/settings/$(key)).data;
+        return request.auth.token.grade >= state.get('minGrade',3) &&
+          (key == 'zepquiz_active_round' ? contest == 'zepquiz_' + string(state.value) : state.value == false);
+      }
+      allow create, update: if request.auth != null && request.auth.uid == uid &&
+        string(request.auth.token.schoolYear) == y && string(activeYear()) == y && media() && open();
+    }
+
     // 경로: submissions/<공모전ID>/<학생uid>/<항목>.<확장자>
     // uid 를 경로에 넣어 두어, 남의 자리에 올리는 것을 규칙으로 막습니다.
     match /submissions/{contestId}/{uid}/{fileName} {
@@ -21,16 +45,11 @@ service firebase.storage {
       // 본인 자리에만, 로그인한 상태로만 올릴 수 있습니다.
       // 크기 제한은 실수로 거대한 파일이 올라가는 것을 막는 용도입니다.
       // 엽서가 약 0.9MB, 음원이 그보다 크므로 20MB 로 둡니다.
-      allow write: if request.auth != null
-                   && request.auth.uid == uid
-                   && request.resource.size < 20 * 1024 * 1024
-                   && (request.resource.contentType.matches('image/.*')
-                       || request.resource.contentType.matches('audio/.*')
-                       || request.resource.contentType.matches('video/.*'));
+      allow create, update: if request.auth != null && request.auth.uid == uid && legacy() && media();
 
       // 지우는 것은 본인과 선생님만.
       // 선생님 판별은 Firestore 의 users/{uid}.admin 을 그대로 씁니다.
-      allow delete: if request.auth != null
+      allow delete: if request.auth != null && legacy()
                     && (request.auth.uid == uid
                         || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.admin == true);
     }

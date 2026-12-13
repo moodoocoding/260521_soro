@@ -35,13 +35,16 @@ const BACKEND_MODE = (() => {
 
 // 학생용 초기화는 Firebase SDK 로딩을 기다리지 않고 같은 사이트의 API를 호출합니다.
 // Vercel 서버가 Firebase Admin SDK로 바로 처리하며 교사 승인은 필요하지 않습니다.
-async function resetFirebasePassword(userKey) {
+let schoolYear = 2026;
+let adminYear = 2026;
+let contestGrades = {};
+async function resetFirebasePassword(userKey, code) {
   try {
     const response = await fetch("/api/reset-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify({ userKey })
+      body: JSON.stringify(schoolYear > 2026 ? { userKey, year:schoolYear, code } : { userKey })
     });
     const result = await response.json();
     if (response.ok && result.status === "success" && typeof result.tempPassword === "string" && result.tempPassword) {
@@ -56,7 +59,7 @@ async function resetFirebasePassword(userKey) {
 
 async function callBackend(payload) {
   if (BACKEND_MODE === "firebase" && payload?.action === "resetPassword") {
-    return resetFirebasePassword(payload.userKey);
+    return resetFirebasePassword(payload.userKey, payload._code);
   }
 
   if (BACKEND_MODE === "firebase") {
@@ -95,6 +98,7 @@ async function callBackend(payload) {
 
 // contestLocks global object and fetch function
 let contestLocks = {};
+let lockState = "loading";
 
 // ZepQuiz multi-round management state variables
 let currentActiveZepRound = "3"; // Currently active round for student submissions
@@ -114,12 +118,16 @@ const zepRoundLabel = round =>
   String(round) === ZEPQUIZ_LOCKED ? "잠김 (접수 없음)" : `${round}회차`;
 
 async function fetchContestLocks() {
-  if (!GOOGLE_SHEET_API_URL) return;
+  lockState = "loading";
+  renderContestGrid();
   try {
     const result = await callBackend({ action: "getContestLocks" });
     if (result.status === "success") {
+      lockState = "ready";
       contestLocks = result.data || {};
-      if (result.activeRound) {
+      contestGrades = result.minGrades || {};
+      if (result.school) configureSchool(result.school);
+      if (result.activeRound != null) {
         // 서버에 저장된 활성 회차를 학생 화면과 동기화합니다.
         const parsedRound = parseInt(result.activeRound, 10);
         // 0 은 잠금을 뜻하는 정상 값이므로 살려둡니다. 예전에는 1 미만을 전부 3 으로
@@ -138,11 +146,12 @@ async function fetchContestLocks() {
         }
         updateZepActiveLabel();
       }
-      renderContestGrid();
     }
   } catch (e) {
     console.error("Failed to fetch contest locks:", e);
   }
+  if (lockState !== "ready") lockState = "error";
+  renderContestGrid();
 }
 
 // ====================================================
@@ -155,7 +164,7 @@ const CONTESTS_DATA = [
     month: 6,
     monthText: "6월",
     period: "2026. 6. 1.(월) ~ 2026. 6. 22.(월)",
-    summary: "나만의 예쁜 키링 디자인을 설계하고 실제 키링 굿즈로 탄생시킬 특별한 기회!",
+    summary: "우리 학교를 상징하는 키링을 디자인해 보세요.",
     description: "독창적이고 실용적인 키링 디자인 시안을 공모합니다. 캐릭터, 로고, 타이포그래피 등 자유로운 주제로 참여하세요. 수상작은 실제 고품질 아크릴 키링으로 무료 제작되어 참가자 전원에게 제공됩니다.",
     rules: [
       "참가 대상: 3~6학년 학생 누구나 (개인 참여)",
@@ -189,7 +198,7 @@ const CONTESTS_DATA = [
     month: 6,
     monthText: "6월",
     period: "2026. 6. 1.(월) ~ 2026. 6. 30.(화)",
-    summary: "zepquiz에 접속하여 저작권 문제를 풀고, 완료 후 아래에서 참여 확인 버튼을 눌러주세요!",
+    summary: "저작권 퀴즈를 풀고 참여를 확인해 주세요.",
     description: "올바른 저작권 사용에 관한 문제를 해결하는 온라인 퀴즈 이벤트입니다. 제공된 zepquiz 방에 입장하여 퀴즈 문제를 풀고, 완료 후 아래의 <strong>'참여 완료' 버튼</strong>을 눌러 참가를 확인해 주세요. <strong style=\"display: block; margin-top: 8px; color: #e63946;\">※ 반드시 학교 구글 아이디로 로그인해서 문제를 풀어야만 제출이 인정됩니다!</strong>",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
@@ -219,7 +228,7 @@ const CONTESTS_DATA = [
     month: 7,
     monthText: "7월",
     period: "2026. 6. 29.(월) ~ 2026. 7. 14.(화)",
-    summary: "zepquiz에 접속하여 사이버 중독 예방 문제를 풀고, 완료 후 아래에서 참여 확인 버튼을 눌러주세요!",
+    summary: "사이버 중독 예방 퀴즈에 도전해 보세요.",
     description: "사이버 중독 예방에 관한 문제를 해결하는 온라인 퀴즈 이벤트입니다. 제공된 zepquiz 방에 입장하여 퀴즈 문제를 풀고, 완료 후 아래의 <strong>'참여 완료' 버튼</strong>을 눌러 참가를 확인해 주세요. <strong style=\"display: block; margin-top: 8px; color: #e63946;\">※ 반드시 학교 구글 아이디로 로그인해서 문제를 풀어야만 제출이 인정됩니다!</strong>",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
@@ -250,7 +259,7 @@ const CONTESTS_DATA = [
     month: 8,
     monthText: "8월",
     period: "2026. 8. 7.(금) ~ 2026. 8. 15.(토)",
-    summary: "zepquiz에 접속하여 8월 15일 광복절 문제를 풀고, 완료 후 아래에서 참여 완료 버튼을 눌러주세요!",
+    summary: "8월 15일 광복절 퀴즈를 풀어 보세요.",
     description: "8월 15일 광복절을 주제로 한 온라인 퀴즈 이벤트입니다. 제공된 zepquiz 방에 입장하여 퀴즈를 다 푼 후 아래의 <strong>'참여 완료' 버튼</strong>을 클릭해 참여를 확인해 주세요.",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
@@ -279,7 +288,7 @@ const CONTESTS_DATA = [
     month: 9,
     monthText: "9월",
     period: "2026. 9. 1.(화) ~ 2026. 9. 30.(수)",
-    summary: "zepquiz에 접속하여 추석 문제를 풀고, 완료 후 아래에서 참여 확인 버튼을 눌러주세요!",
+    summary: "우리 명절 추석 퀴즈를 풀어 보세요.",
     description: "우리 명절 추석을 주제로 한 온라인 퀴즈 이벤트입니다. 추석의 유래와 세시풍속을 알아보며 문제를 풀어 보세요. 제공된 zepquiz 방에 입장하여 퀴즈 문제를 풀고, 완료 후 아래의 <strong>'참여 완료' 버튼</strong>을 눌러 참가를 확인해 주세요. <strong style=\"display: block; margin-top: 8px; color: #e63946;\">※ 반드시 학교 구글 아이디로 로그인해서 문제를 풀어야만 제출이 인정됩니다!</strong>",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
@@ -308,7 +317,7 @@ const CONTESTS_DATA = [
     month: 10,
     monthText: "10월",
     period: "추후 안내 예정",
-    summary: "zepquiz에 접속하여 한글날 문제를 풀고, 완료 후 아래에서 참여 확인 버튼을 눌러주세요!",
+    summary: "한글날 퀴즈에 도전해 보세요.",
     description: "한글날을 주제로 한 온라인 퀴즈 이벤트입니다. 제공된 zepquiz 방에 입장하여 퀴즈 문제를 풀고, 완료 후 아래의 <strong>'참여 완료' 버튼</strong>을 눌러 참가를 확인해 주세요.",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
@@ -337,7 +346,7 @@ const CONTESTS_DATA = [
     month: 11,
     monthText: "11월",
     period: "추후 안내 예정",
-    summary: "zepquiz에 접속하여 저작권 문제를 풀고, 완료 후 아래에서 참여 확인 버튼을 눌러주세요!",
+    summary: "저작권 퀴즈에 도전해 보세요.",
     description: "올바른 저작권 사용에 관한 문제를 해결하는 온라인 퀴즈 이벤트입니다. 제공된 zepquiz 방에 입장하여 퀴즈 문제를 풀고, 완료 후 아래의 <strong>'참여 완료' 버튼</strong>을 눌러 참가를 확인해 주세요. <strong style=\"display: block; margin-top: 8px; color: #e63946;\">※ 반드시 학교 구글 아이디로 로그인해서 문제를 풀어야만 제출이 인정됩니다!</strong>",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
@@ -368,7 +377,7 @@ const CONTESTS_DATA = [
     monthText: "7월",
     activeMonths: [7],
     period: "2026. 6. 29.(월) ~ 2026. 7. 14.(화)",
-    summary: "일상 속 안전의 중요성을 재미있고 유익한 4컷 만화로 표현해보세요.",
+    summary: "생활 속 안전 수칙을 4~8컷 만화로 그려 보세요.",
     description: "학교, 가정, 길거리 등 일상생활 속에서 일어날 수 있는 다양한 안전사고(교통안전, 실험실 안전, 미끄러짐 등)를 예방하기 위한 수칙이나 경각심을 주는 스토리를 4컷~8컷 만화로 공모합니다.",
     rules: [
       "참가 대상: 3~6학년 학생 누구나 (개인 참여)",
@@ -404,7 +413,7 @@ const CONTESTS_DATA = [
     monthText: "9월",
     activeMonths: [8, 9],
     period: "2026. 8. 24.(월) ~ 2026. 9. 30.(수)",
-    summary: "도서관 책 속 깊은 울림을 준 글귀를 타이핑하여 나만의 AI 캘리그라피 엽서로 만들어보세요.",
+    summary: "좋아하는 책 속 한 문장으로 엽서를 만들어요.",
     description: "독서의 달 9월을 맞이하여, 자신이 감명 깊게 읽은 책 속의 한 줄이나 추천 글귀를 붓글씨 캘리그라피와 인공지능이 생성한 감성 배경을 결합한 엽서 카드 형태로 창작해 제출하는 디지털 문학 공모전입니다.",
     rules: [
       "참가 대상: 본교 3~6학년 학생 누구나",
@@ -426,7 +435,7 @@ const CONTESTS_DATA = [
     title: "디지털 필사",
     month: 10,
     monthText: "10월",
-    summary: "한글날이 있는 10월, 우리 글의 아름다움을 디지털로 필사하고 완성한 화면을 스크린샷으로 제출합니다.",
+    summary: "글을 따라 쓰고 완성한 화면을 캡처해 보내세요.",
     description: "선정된 멋진 시 구절이나 명문장을 디지털 펜이나 키보드로 정성껏 필사한 뒤, 완성된 화면을 스크린샷으로 저장해 제출하는 활동입니다. 한글의 시각적 멋과 문장의 가치를 음미하는 시간입니다.",
     rules: [
       "참가 대상: 아름다운 한글을 사랑하는 3~6학년 학생 누구나",
@@ -448,7 +457,7 @@ const CONTESTS_DATA = [
     title: "픽셀아트",
     month: 11,
     monthText: "11월",
-    summary: "네모난 픽셀 속에 담아내는 나만의 디지털 세상과 미니멀리즘 디자인.",
+    summary: "작은 네모를 색칠해 나만의 그림을 만들어요.",
     description: "레트로 감성을 자극하는 픽셀 도트 그래픽 대회입니다. 웹사이트에 내장된 30×30 도트 에디터에서 직접 작품을 그리거나, 외부에서 제작한 이미지를 업로드해 접수할 수 있습니다.",
     rules: [
       "참가 대상: 도트 그래픽과 레트로 감성을 좋아하는 3~6학년 학생",
@@ -477,7 +486,7 @@ const CONTESTS_DATA = [
     title: "소로 사운드 앨범",
     month: 12,
     monthText: "12월",
-    summary: "디지털 음악 도구로 우리들의 소중한 학교생활 추억과 감정을 노래에 담아 공유해 보세요.",
+    summary: "우리 학교에서의 추억을 노래로 들려주세요.",
     description: "디지털 음악 제작 도구(Chrome Music Lab, GarageBand, BandLab, 멜로디 카드 등)를 활용하여 2026년 학교생활, 친구와의 추억, 다채움 활용 수업, 한글날 활동 등 한 해 동안의 배움과 기억을 음악으로 자유롭게 표현해 제출합니다.",
     rules: [
       "참가 대상: 본교 3~6학년 재학생 누구나 (개인 참여)",
@@ -897,17 +906,9 @@ const GALLERY_2025_DATA = RAW_2025_KEYRING_DATA.trim().split("\n").map(line => {
 // ====================================================
 // STATE MANAGEMENT & USER SESSION CONFIGURATION
 // ====================================================
-let currentVirtualMonth = 8;
-
 function checkIsAdmin() {
-  // [보안] 프로필 값(학년/반/번호/이름) 비교만으로는 devtools에서 localStorage를 조작해 통과할 수 있으므로,
-  // 로그인 시 서버가 실제로 발급해준 adminToken이 있을 때만 관리자로 인정합니다.
-  return !!(currentUser &&
-         parseInt(currentUser.grade, 10) === 5 &&
-         parseInt(currentUser.classNum, 10) === 1 &&
-         parseInt(currentUser.number, 10) === 27 &&
-         currentUser.name === "김태호" &&
-         currentUser.adminToken);
+  // This only controls navigation. The API and database check the authenticated UID.
+  return !!currentUser?.adminToken;
 }
 
 // 로그인 시 서버가 발급한 관리자 세션 토큰. 관리자 전용 백엔드 액션 호출 시 함께 보내야 서버에서 통과됩니다.
@@ -915,12 +916,12 @@ function getAdminToken() {
   return currentUser && currentUser.adminToken;
 }
 
-function getContestStatus(contestOrMonth) {
-  if (checkIsAdmin()) {
-    return "active";
-  }
+function getContestStatus(contest) {
+  return checkIsAdmin() ? "active" : studentContestStatus(contest.id);
+}
 
-  const contestId = typeof contestOrMonth === "object" ? contestOrMonth.id : (typeof contestOrMonth === "string" ? contestOrMonth : null);
+function studentContestStatus(contestId) {
+  if (schoolYear > 2026 && currentUser && !checkIsAdmin() && Number(currentUser.grade) < (contestGrades[contestId] || 3)) return "ineligible";
   if (contestId && contestId.startsWith("zepquiz_")) {
     const roundNum = parseInt(contestId.substring(8), 10);
     const activeRoundNum = parseInt(currentActiveZepRound, 10);
@@ -965,7 +966,7 @@ const GRADE_CLASS_LIMITS = {
   "6": 5
 };
 
-function setupAuthFormDropdowns() {
+function setupAuthFormDropdowns(maxNumber = 27) {
   const loginGrade = document.getElementById("login-grade");
   const loginClass = document.getElementById("login-class");
   const loginNumber = document.getElementById("login-number");
@@ -978,7 +979,7 @@ function setupAuthFormDropdowns() {
   function populateNumbers(selectElement) {
     if (!selectElement) return;
     selectElement.innerHTML = '<option value="" disabled selected>선택</option>';
-    for (let i = 1; i <= 27; i++) {
+    for (let i = 1; i <= maxNumber; i++) {
       const opt = document.createElement("option");
       opt.value = i;
       opt.textContent = `${i}번`;
@@ -996,7 +997,7 @@ function setupAuthFormDropdowns() {
       disabledOpt.value = "";
       disabledOpt.disabled = true;
       disabledOpt.selected = true;
-      disabledOpt.textContent = "학년 선택 필요";
+      disabledOpt.textContent = "학년 먼저";
       classSelectElement.appendChild(disabledOpt);
       return;
     }
@@ -1016,39 +1017,31 @@ function setupAuthFormDropdowns() {
 
   // Initialize dynamic class updates
   if (loginGrade && loginClass) {
-    loginGrade.addEventListener("change", (e) => {
-      updateClassDropdown(e.target.value, loginClass);
-    });
+    loginGrade.onchange = e => updateClassDropdown(e.target.value, loginClass);
     updateClassDropdown("", loginClass);
   }
 
   if (signupGrade && signupClass) {
-    signupGrade.addEventListener("change", (e) => {
-      updateClassDropdown(e.target.value, signupClass);
-    });
+    signupGrade.onchange = e => updateClassDropdown(e.target.value, signupClass);
     updateClassDropdown("", signupClass);
   }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
-  initVirtualTime();
   initUserSession();
-  
-  // 1. 서버 락정보 대기 없이 카드 그리드 및 UI 즉시 초기화 (FCP 지연 차단)
-  renderContestGrid();
   setupEventListeners();
   setupAuthFormDropdowns();
   updateLiveCounters();
   initAdminPanel();
   
-  // 2. 스프레드시트 락 및 활성 회차 정보는 백그라운드에서 비동기로 수집 (수집 완료 시 리렌더링)
+  // 접수 여부는 관리자 설정을 확인한 뒤에만 표시합니다.
   fetchContestLocks();
   
-  // 3. 메인 페이지 초기 로드 완료 2초 후에 키링 명예의 전당 갤러리 로딩 (성능 영향도 0%)
+
   setTimeout(initKeyringGallery, 2000);
 
-  // 4. ?did=1 로 접속하면 복도 스크린용 전시 모드로 바로 진입합니다.
+  // ?did=1 로 접속하면 복도 스크린용 전시 모드로 바로 진입합니다.
   //    (도서관 대형 스크린에는 이 주소만 즐겨찾기 해두면 됩니다)
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get("did") === "1") {
@@ -1129,6 +1122,10 @@ async function initKeyringGallery() {
   }
 
   // 3. 끊김없는 좌우 무한 흐름 루프를 위해 전체 목록을 복제하여 채움
+  track.onclick = event => {
+    const card = event.target.closest(".keyring-gallery-card");
+    if (card) openImageModal(card.dataset.src);
+  };
   const doubleList = [...keyringImages, ...keyringImages];
 
   track.innerHTML = doubleList.map(item => {
@@ -1141,9 +1138,9 @@ async function initKeyringGallery() {
     }
 
     return `
-      <div class="keyring-gallery-card" onclick="window.openImageModal('${item.rawUrl}')" title="${item.gradeClass} ${maskedName} 학생의 작품">
-        <img src="${item.imageUrl}" loading="lazy" alt="${maskedName} 학생의 키링 작품" onerror="const card = this.closest('.keyring-gallery-card'); if (card) card.remove();">
-      </div>
+      <button type="button" class="keyring-gallery-card" data-src="${escapeHtml(item.rawUrl)}" title="${escapeHtml(item.gradeClass)} ${escapeHtml(maskedName)} 학생의 작품">
+        <img src="${escapeHtml(item.imageUrl)}" loading="lazy" alt="${escapeHtml(maskedName)} 학생의 키링 작품" onerror="this.closest('.keyring-gallery-card')?.remove()">
+      </button>
     `;
   }).join("");
 }
@@ -1152,7 +1149,7 @@ async function initKeyringGallery() {
 // THEME SWITCHER
 // ====================================================
 function initTheme() {
-  const savedTheme = localStorage.getItem("soro_theme") || "dark";
+  const savedTheme = localStorage.getItem("soro_theme") || "light";
   const body = document.body;
 
   if (savedTheme === "light") {
@@ -1187,30 +1184,16 @@ function toggleTheme() {
 
 function updateThemeIcon(theme) {
   const themeIcon = document.getElementById("theme-icon");
-  if (!themeIcon) return;
+  const label = theme === "light" ? "어두운 화면으로 변경" : "밝은 화면으로 변경";
+  themeIcon.parentElement.setAttribute("aria-label", label);
+  themeIcon.parentElement.title = label;
   if (theme === "light") {
-    themeIcon.innerHTML = `
-      <path d="M12 3a6.79 6.79 0 0 0-6.79 6.79A6.79 6.79 0 0 0 12 16.58a6.59 6.59 0 0 0 4.13-1.45l.13-.1 1.62 1.62.1.13A9.76 9.76 0 0 1 12 21a9 9 0 1 1 0-18Z"></path>
-    `;
+    themeIcon.innerHTML = '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/>';
   } else {
     themeIcon.innerHTML = `
       <circle cx="12" cy="12" r="4"></circle>
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
     `;
-  }
-}
-
-// ====================================================
-// PRODUCTION TIME CONFIGURATION (AUGUST ONLY)
-// ====================================================
-function initVirtualTime() {
-  // 실제 프로덕션 환경의 진행 월을 8월로 고정합니다.
-  currentVirtualMonth = 8;
-  sessionStorage.removeItem("soro_virtual_month"); // 가상 오버라이드 제거
-
-  const statMonthEl = document.getElementById("stat-current-month");
-  if (statMonthEl) {
-    statMonthEl.textContent = `${currentVirtualMonth}월`;
   }
 }
 
@@ -1236,6 +1219,7 @@ function initUserSession() {
 }
 
 function updateUIForLoggedInState() {
+  document.querySelector(".header-container").classList.add("signed-in");
   document.getElementById("auth-trigger-btn").style.display = "none";
   document.getElementById("logout-btn").style.display = "inline-flex";
   document.getElementById("lookup-toggle-btn").style.display = "inline-flex";
@@ -1258,6 +1242,7 @@ function updateUIForLoggedInState() {
 }
 
 function updateUIForLoggedOutState() {
+  document.querySelector(".header-container").classList.remove("signed-in");
   document.getElementById("auth-trigger-btn").style.display = "inline-flex";
   document.getElementById("logout-btn").style.display = "none";
   document.getElementById("lookup-toggle-btn").style.display = "none";
@@ -1275,6 +1260,9 @@ function updateUIForLoggedOutState() {
 }
 
 function executeLogout() {
+  window.soroFirebase?.signOut?.();
+  window.clearYearPanel?.();
+  document.getElementById("results-container").replaceChildren();
   localStorage.removeItem("soro_current_user");
   currentUser = null;
   // 다음 사용자가 이전 사용자의 제출 내역을 보지 않도록 캐시를 비웁니다.
@@ -1283,12 +1271,7 @@ function executeLogout() {
   updateLiveCounters();
   renderContestGrid();
 
-  if (activeContest) {
-    openContestDetails(activeContest.id);
-  }
-
-  showToast("로그아웃 되었습니다.", "info");
-  renderContestGrid();
+  showToast("로그아웃했어요.", "info");
 }
 
 // SHA-256 단방향 암호화 해싱 함수 (Web Crypto API 사용)
@@ -1314,11 +1297,12 @@ async function handleSignUp(grade, classNum, number, name, password) {
     number: number,
     name: name,
     password: hashedPassword, // 암호화된 패스워드 전송
+    _code: document.getElementById("signup-code").value.trim(),
     _rawPassword: password    // Firebase Auth 는 원문이 필요합니다 (Apps Script 로는 전송 안 됨)
   };
 
   if (GOOGLE_SHEET_API_URL) {
-    showToast("클라우드 서버에 등록하고 있습니다...", "info");
+    showToast("가입 중이에요.", "info");
     try {
       const result = await callBackend(payload);
 
@@ -1327,7 +1311,7 @@ async function handleSignUp(grade, classNum, number, name, password) {
         return false;
       }
 
-      const loggedUser = { userKey, grade, classNum, number, name };
+      const loggedUser = { userKey, grade, classNum, number, name, year:result.year || schoolYear, uid:result.uid };
       if (result.adminToken) {
         loggedUser.adminToken = result.adminToken;
       }
@@ -1336,7 +1320,7 @@ async function handleSignUp(grade, classNum, number, name, password) {
       updateUIForLoggedInState();
       updateLiveCounters();
       if (activeContest) openContestDetails(activeContest.id);
-      showToast(`${name} 학생의 가입과 로그인이 완료되었습니다! 🎉`, "success");
+      showToast("가입했어요. 바로 참여할 수 있어요.", "success");
       return true;
     } catch (error) {
       console.error(error);
@@ -1351,11 +1335,11 @@ async function handleSignUp(grade, classNum, number, name, password) {
 
 // 학생이 입력한 정보로 서버에서 즉시 초기화하고 임시 비밀번호를 발급합니다.
 // 교사 승인 없이 로그인한 뒤 openForcePasswordChange()에서 새 비밀번호를 정합니다.
-async function requestPasswordReset(grade, classNum, number, name) {
+async function requestPasswordReset(grade, classNum, number, name, code) {
   const userKey = `${grade}_${classNum}_${number}_${name}`;
   showToast("비밀번호를 초기화하는 중...", "info");
 
-  const result = await callBackend({ action: "resetPassword", userKey });
+  const result = await callBackend({ action: "resetPassword", userKey, _code:code });
   if (result.status === "error") {
     showToast(result.message, "error");
     return false;
@@ -1494,7 +1478,7 @@ async function handleResetPassword(grade, classNum, number, name, newPassword) {
         return false;
       }
 
-      const loggedUser = { userKey, grade, classNum, number, name };
+      const loggedUser = { userKey, grade, classNum, number, name, year:result.year || schoolYear, uid:result.uid };
       if (result.adminToken) {
         loggedUser.adminToken = result.adminToken;
       }
@@ -1524,7 +1508,7 @@ async function handleLogin(grade, classNum, number, name, password) {
   const hashedPassword = await hashPassword(password);
 
   if (GOOGLE_SHEET_API_URL) {
-    showToast("보안 서버에서 로그인 확인 중...", "info");
+    showToast("로그인 중이에요.", "info");
     
     let payload = {
       action: "login",
@@ -1532,6 +1516,7 @@ async function handleLogin(grade, classNum, number, name, password) {
       password: hashedPassword,
       // Firebase Auth 는 해시가 아니라 원문 비밀번호로 인증합니다.
       // 밑줄로 시작하는 항목은 Apps Script 로는 전송되지 않습니다(callBackend 에서 제거).
+      _teacher: schoolYear > 2026 && document.getElementById("teacher-login").checked,
       _rawPassword: password
     };
 
@@ -1543,11 +1528,11 @@ async function handleLogin(grade, classNum, number, name, password) {
       const result = await callBackend(payload);
 
       if (result.status === "error") {
-        showToast("학년/반/번호/이름 또는 비밀번호가 일치하지 않습니다.", "error");
+        showToast(result.message || "학년/반/번호/이름 또는 비밀번호가 일치하지 않습니다.", "error");
         return false;
       }
 
-      const loggedUser = { userKey, grade, classNum, number, name };
+      const loggedUser = { userKey, grade, classNum, number, name, year:result.year || schoolYear, uid:result.uid };
       if (result.adminToken) {
         loggedUser.adminToken = result.adminToken;
       }
@@ -1557,7 +1542,7 @@ async function handleLogin(grade, classNum, number, name, password) {
       updateUIForLoggedInState();
       updateLiveCounters();
       if (activeContest) openContestDetails(activeContest.id);
-      showToast(`${name} 학생, 로그인 성공을 환영합니다! 🚀`, "success");
+      showToast("로그인했어요.", "success");
 
       // 초기화 후 임시 비밀번호로 들어왔으면 바로 새 비밀번호를 정하게 합니다.
       if (BACKEND_MODE === "firebase") {
@@ -1581,10 +1566,27 @@ async function handleLogin(grade, classNum, number, name, password) {
 // ====================================================
 // AUTHENTICATION DRAWERS & TABS CONTROL
 // ====================================================
+let drawerTrigger;
+function setDrawerOpen(drawer, open) {
+  if (!open && drawer.getAttribute("aria-hidden") === "true") return;
+  document.body.style.overflow = open ? "hidden" : "";
+  if (open) {
+    drawerTrigger = document.activeElement;
+    drawer.setAttribute("aria-hidden", "false");
+    drawer.querySelector(".drawer-content").scrollTop = 0;
+    drawer.querySelector(".drawer-close-btn, .admin-drawer-close-btn").focus({ preventScroll: true });
+  } else {
+    const card = drawerTrigger?.closest(".contest-card");
+    const trigger = card ? document.querySelector(`.contest-card[data-id="${card.dataset.id}"]`) : drawerTrigger;
+    if (trigger?.offsetWidth) trigger.focus({ preventScroll: true });
+    else document.getElementById(currentUser ? "lookup-toggle-btn" : "auth-trigger-btn").focus({ preventScroll: true });
+    drawer.setAttribute("aria-hidden", "true");
+  }
+}
+
 function openAuthDrawer(defaultTab = "login") {
   const drawer = document.getElementById("auth-drawer");
-  drawer.setAttribute("aria-hidden", "false");
-  document.body.style.overflow = "hidden";
+  setDrawerOpen(drawer, true);
 
   switchAuthTab(defaultTab);
 }
@@ -1604,7 +1606,7 @@ function resetPasswordResetUI() {
 
   const resetBtn = document.getElementById("auth-reset-pw-btn");
   if (resetBtn) {
-    resetBtn.innerHTML = "🔑 비밀번호 초기화";
+    resetBtn.textContent = "비밀번호 초기화";
     resetBtn.classList.remove("btn-primary");
     resetBtn.classList.add("btn-secondary");
   }
@@ -1617,21 +1619,21 @@ function resetPasswordResetUI() {
 }
 
 function closeAuthDrawer() {
+  if (!currentUser) activeContest = null;
   const drawer = document.getElementById("auth-drawer");
-  drawer.setAttribute("aria-hidden", "true");
-  document.body.style.overflow = "";
+  setDrawerOpen(drawer, false);
 
   document.getElementById("login-form").reset();
   document.getElementById("signup-form").reset();
 
-  // Reset dynamic class dropdowns to '학년 선택 필요' state
+  // Reset dynamic class dropdowns to '학년 먼저' state
   const loginClass = document.getElementById("login-class");
   if (loginClass) {
-    loginClass.innerHTML = '<option value="" disabled selected>학년 선택 필요</option>';
+    loginClass.innerHTML = '<option value="" disabled selected>학년 먼저</option>';
   }
   const signupClass = document.getElementById("signup-class");
   if (signupClass) {
-    signupClass.innerHTML = '<option value="" disabled selected>학년 선택 필요</option>';
+    signupClass.innerHTML = '<option value="" disabled selected>학년 먼저</option>';
   }
 
   document.querySelectorAll(".auth-panel .form-group.has-error").forEach(g => g.classList.remove("has-error"));
@@ -1645,6 +1647,8 @@ function switchAuthTab(tabName) {
   const panelSignup = document.getElementById("signup-panel");
 
   resetPasswordResetUI();
+  tabLogin.setAttribute("aria-pressed", tabName === "login");
+  tabSignup.setAttribute("aria-pressed", tabName === "signup");
 
   if (tabName === "login") {
     tabLogin.classList.add("active");
@@ -1662,76 +1666,78 @@ function switchAuthTab(tabName) {
 // ====================================================
 // RENDER CONTEST CARDS
 // ====================================================
+function contestArt(id) {
+  const type = id.startsWith("zepquiz_") ? "zepquiz" : id;
+  return `<img class="contest-art art-${type}" src="asset/contests.svg#${type}" alt="">`;
+}
+
 function renderContestGrid() {
   const grid = document.getElementById("contests-grid");
-  grid.innerHTML = "";
-  let activeCount = 0;
+  const summary = document.getElementById("contest-summary");
+  const filter = document.getElementById("contest-filter");
+  const admin = checkIsAdmin();
+  const ready = lockState === "ready";
+  filter.disabled = !ready;
+  grid.replaceChildren();
 
-  CONTESTS_DATA.forEach(contest => {
-    // 젭퀴즈 회차 카드는 현재 활성화된 회차만 메인 그리드에 남김 (관리자는 전부 노출)
-    if (contest.id.startsWith("zepquiz_") && !checkIsAdmin() &&
-        (!zepRoundLoaded || contest.id !== `zepquiz_${currentActiveZepRound}`)) {
-      return;
+  const contests = CONTESTS_DATA.filter(c => admin || !c.id.startsWith("zepquiz_") ||
+    (zepRoundLoaded && c.id === `zepquiz_${currentActiveZepRound}`))
+    .map(contest => ({ contest, status: ready ? studentContestStatus(contest.id) : lockState }))
+    .sort((a, b) => Number(b.status === "active") - Number(a.status === "active") ||
+      a.contest.month - b.contest.month);
+  const count = contests.filter(item => item.status === "active").length;
+  if (!ready) {
+    summary.textContent = lockState === "loading" ? "접수 상태를 확인하고 있어요." : "접수 상태를 확인하지 못했어요. ";
+    if (lockState === "error") {
+      const retry = document.createElement("button");
+      retry.textContent = "다시 시도";
+      retry.onclick = fetchContestLocks;
+      summary.append(retry);
     }
-    const status = getContestStatus(contest);
-    let statusClass = "status-pending";
-    let statusLabel = "접수 대기";
+  } else {
+    summary.innerHTML = count
+      ? `지금 참여할 수 있는 공모전이 <strong>${count}개</strong> 있어요.`
+      : contests.some(item => item.status === "ineligible") ? '지금 참여할 수 있는 공모전이 없어요. <a href="#postcard-hall-area">친구들 작품 보기 →</a>'
+      : '지금은 접수 기간이 아니에요. <a href="#postcard-hall-area">친구들 작품 보기 →</a>';
+  }
 
-    if (status === "active") {
-      statusClass = "status-active";
-      statusLabel = "접수 중";
-      activeCount++;
-    } else if (status === "closed") {
-      statusClass = "status-closed";
-      statusLabel = "접수 마감";
-    }
-
-    const card = document.createElement("div");
-    card.className = "contest-card" + (status === "active" ? " active-contest" : "");
-    card.setAttribute("data-id", contest.id);
-
-    let displayTitle = contest.title;
-    if (contest.id === "zepquiz") {
-      displayTitle = `${contest.title} (${currentActiveZepRound}회차)`;
-    }
-
+  const labels = { ineligible:"참가 학년 확인", active: "접수 중", closed: "접수 마감", pending: "접수 예정", loading: "확인 중", error: "확인 필요" };
+  for (const { contest, status } of contests) {
+    if (ready && filter.value !== "all" && status !== filter.value) continue;
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "contest-card";
+    card.dataset.id = contest.id;
+    card.disabled = !ready;
+    const title = contest.title.replace("Zep quiz(", "젭퀴즈 (");
+    const period = schoolYear > 2026 ? (contestGrades[contest.id] || 3) + "학년 이상" : contest.period?.replaceAll(/2026\. (\d+)\. (\d+)\.\([가-힣]\)/g, "$1월 $2일") || contest.monthText;
+    const submitted = currentUser && _mySubmissionsCacheKey === currentUser.userKey &&
+      _mySubmissionsCache?.some(entry => entry.contestId === contest.id);
+    const action = status === "active" ? (submitted ? "제출 확인" : "참여하기") : admin ? "미리보기" : "안내 보기";
     card.innerHTML = `
-      <div class="card-top">
-        <div class="card-meta">
-          <span class="badge">${contest.monthText}</span>
-          <span class="status-badge ${statusClass}">${statusLabel}</span>
-        </div>
-        <h3 class="card-title">${displayTitle}</h3>
-        <p class="card-desc">${contest.summary}</p>
-      </div>
-      
-      <div class="card-visual-wrapper">
-        ${contest.icon}
-      </div>
-      
-      <div class="card-bottom">
-        <span class="card-period">기간: ${contest.period || `2026년 ${contest.month}월 한 달 간`}</span>
-        <button class="card-action-icon" aria-label="${contest.title} 보기">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16">
-            <path d="M5 12h14M12 5l7 7-7 7"></path>
-          </svg>
-        </button>
-      </div>
-    `;
-
-    card.addEventListener("mousemove", (e) => {
-      const rect = card.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      card.style.setProperty("--mouse-x", `${x}px`);
-      card.style.setProperty("--mouse-y", `${y}px`);
-    });
-
+      ${contestArt(contest.id)}
+      <span class="status-badge status-${status}">${labels[status]}</span>
+      <span class="card-title">${title}</span>
+      <span class="card-desc">${contest.summary}</span>
+      <span class="card-bottom">
+        <span class="card-period">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/>
+          </svg>${period}
+        </span>
+        <span class="card-action">${ready ? action + " →" : ""}</span>
+      </span>`;
     card.addEventListener("click", () => openContestDetails(contest.id));
     grid.appendChild(card);
-  });
-
-  document.getElementById("stat-active-contests").textContent = `${activeCount}개`;
+  }
+  if (!grid.childElementCount) {
+    grid.innerHTML = `<p class="empty-contests" role="status">${labels[filter.value]}인 공모전이 없어요. <button type="button">전체 보기</button></p>`;
+    grid.querySelector("button").onclick = () => {
+      filter.value = "all";
+      renderContestGrid();
+      filter.focus();
+    };
+  }
 }
 
 // ====================================================
@@ -1809,23 +1815,24 @@ async function getMySubmissions(forceRefresh = false) {
   if (!forceRefresh && _mySubmissionsPromise) return _mySubmissionsPromise;
 
   const ownerKey = currentUser.userKey;
-  _mySubmissionsPromise = (async () => {
+  _mySubmissionsCacheKey = ownerKey;
+  const request = (async () => {
     try {
       const result = await callBackend({ action: "getSubmissions", studentUsername: ownerKey });
+      if (request !== _mySubmissionsPromise) return null;
       if (result.status === "success" && Array.isArray(result.data)) {
         _mySubmissionsCache = result.data;
-        _mySubmissionsCacheKey = ownerKey;
-        _mySubmissionsPromise = null;
         return _mySubmissionsCache;
       }
     } catch (e) {
       console.error("제출 내역 원격 조회 에러:", e);
     }
-    _mySubmissionsPromise = null;
-    return [];
+    return null;
   })();
-
-  return _mySubmissionsPromise;
+  _mySubmissionsPromise = request;
+  const result = await request;
+  if (_mySubmissionsPromise === request) _mySubmissionsPromise = null;
+  return result;
 }
 
 // ONLINE LIBRARY SUBMISSIONS GALLERY (2026 SUBMISSIONS)
@@ -1999,7 +2006,7 @@ async function renderLibraryGallery(gradeFilter = "all", forceRefresh = false) {
     const displayTitle = bookTitle || "독서 엽서";
 
     // Fetch award badge
-    const awards = JSON.parse(localStorage.getItem("soro_admin_awards") || "{}");
+    const awards = JSON.parse(localStorage.getItem(schoolYear === 2026 ? "soro_admin_awards" : `soro_admin_awards_${schoolYear}`) || "{}");
     const currentAward = awards[entry.id] || "";
     const awardBadgeHtml = currentAward === "grand"
       ? `<span class="gallery-card-award" style="position: absolute; top: 8px; left: 8px; background: #eab308; color: #000; font-size: 0.65rem; font-weight: 800; padding: 2px 6px; z-index: 10; border: 1px solid #000; border-radius: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.5);">🏆 최우수</span>`
@@ -2400,7 +2407,7 @@ function renderDIDGrid() {
     }
 
     // Fetch award badge
-    const awards = JSON.parse(localStorage.getItem("soro_admin_awards") || "{}");
+    const awards = JSON.parse(localStorage.getItem(schoolYear === 2026 ? "soro_admin_awards" : `soro_admin_awards_${schoolYear}`) || "{}");
     const currentAward = awards[entry.id] || "";
     const awardBadgeHtml = currentAward === "grand"
       ? `<span class="gallery-card-award" style="position: absolute; top: 8px; left: 8px; background: #eab308; color: #000; font-size: 0.65rem; font-weight: 800; padding: 2px 6px; z-index: 10; border: 1px solid #000; border-radius: 4px; box-shadow: 0 2px 5px rgba(0,0,0,0.5);">🏆 최우수</span>`
@@ -2466,7 +2473,7 @@ function renderDIDSlideshow() {
   }
 
   // Fetch award badge
-  const awards = JSON.parse(localStorage.getItem("soro_admin_awards") || "{}");
+  const awards = JSON.parse(localStorage.getItem(schoolYear === 2026 ? "soro_admin_awards" : `soro_admin_awards_${schoolYear}`) || "{}");
   const currentAward = awards[entry.id] || "";
   const awardBadgeHtml = currentAward === "grand"
     ? `<span class="gallery-card-award" style="position: absolute; top: 12px; left: 12px; background: #eab308; color: #000; font-size: 0.8rem; font-weight: 800; padding: 4px 10px; z-index: 10; border: 1px solid #000; border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.6);">🏆 최우수</span>`
@@ -2636,6 +2643,7 @@ function switchDrawerTab(tabName) {
   tabGallery.classList.remove("active");
   if (tabExamples) tabExamples.classList.remove("active");
 
+  document.querySelectorAll(".drawer-tab-btn").forEach(btn => btn.setAttribute("aria-pressed", btn.id === `drawer-tab-${tabName}`));
   if (tabName === "guide") {
     tabGuide.classList.add("active");
     
@@ -2645,7 +2653,7 @@ function switchDrawerTab(tabName) {
     if (examplesContainer) examplesContainer.style.display = "none";
     
     if (status === "active") {
-      formContainer.style.display = "block";
+      formContainer.style.display = currentUser ? "block" : "none";
       noticeContainer.style.display = "none";
     } else {
       formContainer.style.display = "none";
@@ -2721,12 +2729,6 @@ function switchDrawerTab(tabName) {
 }
 
 function openContestDetails(contestId) {
-  // Check for contest locks (managed by administrator)
-  if (getContestStatus(contestId) === "closed") {
-    showToast(`해당 공모전은 접수가 마감되었습니다. 🔒`, "error");
-    return;
-  }
-
   const contest = CONTESTS_DATA.find(c => c.id === contestId);
   if (!contest) return;
 
@@ -2740,26 +2742,20 @@ function openContestDetails(contestId) {
   const drawerStatus = document.getElementById("drawer-status");
   const guideList = document.getElementById("drawer-guide-list");
 
-  const formContainer = document.getElementById("submission-form-container");
-  const noticeContainer = document.getElementById("submission-notice");
   const noticeText = document.getElementById("submission-notice-text");
+  document.getElementById("dynamic-fields-container").replaceChildren();
 
-  const subForm = document.getElementById("submission-form");
-  document.getElementById("dynamic-fields-container").innerHTML = "";
-  const authNotice = document.getElementById("auth-required-notice");
-
-  drawerBadge.textContent = contest.monthText;
+  drawerBadge.textContent = contest.period || contest.monthText;
   drawerTitle.textContent = contest.title;
   drawerSummary.innerHTML = contest.description;
 
   const visualHeader = document.getElementById("drawer-visual");
-  visualHeader.style.background = getGradientForContest(contest.id);
-  visualHeader.innerHTML = contest.icon;
+  visualHeader.innerHTML = contestArt(contest.id);
 
   guideList.innerHTML = "";
   contest.rules.forEach(rule => {
     const li = document.createElement("li");
-    li.innerHTML = rule;
+    li.innerHTML = schoolYear === 2026 ? rule : rule.replace("3~6학년", (contestGrades[contest.id] || 3) + "학년 이상");
     guideList.appendChild(li);
   });
 
@@ -2804,25 +2800,29 @@ function openContestDetails(contestId) {
   }
 
   if (status === "active") {
-    drawerStatus.textContent = "접수 진행 중 (Active)";
+    drawerStatus.textContent = studentContestStatus(contest.id) === "active" ? "접수 중" : "관리자 미리보기";
     drawerStatus.className = "status-indicator status-active";
 
     // Asynchronously check and render the submission area (existing submission vs empty form)
     checkAndRenderSubmissionArea(contest);
   } else if (status === "pending") {
-    drawerStatus.textContent = "접수 대기 중 (Upcoming)";
+    drawerStatus.textContent = "접수 예정";
     drawerStatus.className = "status-indicator status-pending";
     noticeText.innerHTML = `🔒 <strong>이 대회는 아직 접수 기간이 아닙니다.</strong><br>대회 접수 기간은 ${contest.period || `2026년 ${contest.month}월 1일부터 시작됩니다.`}`;
   } else {
-    drawerStatus.textContent = "접수 마감됨 (Closed)";
+    const limited = status === "ineligible";
+    drawerStatus.textContent = limited ? "참가 학년 확인" : "접수 마감";
     drawerStatus.className = "status-indicator status-closed";
-    noticeText.innerHTML = `🔒 <strong>이 대회의 접수가 종료되었습니다.</strong><br>${contest.period || `2026년 ${contest.month}월 한 달 간`} 진행되었던 작품 접수가 완료되었습니다.`;
+    noticeText.textContent = limited ? (contestGrades[contest.id] || 3) + "학년부터 참여할 수 있어요." : "접수가 끝난 공모전이에요.";
   }
+
+  const entryButton = document.getElementById("go-to-entry");
+  entryButton.hidden = status !== "active";
 
   // Show 3rd tab for all contests (hide for zepquiz as requested)
   const tabGallery = document.getElementById("drawer-tab-gallery");
   if (tabGallery) {
-    if (contest.id.startsWith("zepquiz") || contest.id === "transcription") {
+    if (status !== "active" || contest.id.startsWith("zepquiz") || contest.id === "transcription") {
       tabGallery.style.display = "none";
     } else {
       tabGallery.style.display = "flex";
@@ -2880,8 +2880,7 @@ function openContestDetails(contestId) {
   // Always initialize to the guide & submission tab
   switchDrawerTab("guide");
 
-  drawer.setAttribute("aria-hidden", "false");
-  document.body.style.overflow = "hidden";
+  setDrawerOpen(drawer, true);
 }
 
 window.openImageModal = function(src) {
@@ -2931,9 +2930,10 @@ window.openImageModal = function(src) {
 
 function closeContestDrawer() {
   const drawer = document.getElementById("contest-drawer");
-  drawer.setAttribute("aria-hidden", "true");
+  setDrawerOpen(drawer, false);
   drawer.classList.remove("pixel-fullscreen");
-  document.body.style.overflow = "";
+  submissionAreaRequestToken++;
+  activeContest = null;
 
   document.getElementById("submission-form").reset();
   document.querySelectorAll("#submission-form .form-group.has-error").forEach(e => e.classList.remove("has-error"));
@@ -2957,7 +2957,7 @@ async function checkAndRenderSubmissionArea(contest) {
   const requestToken = ++submissionAreaRequestToken;
   const formContainer = document.getElementById("submission-form-container");
   const subForm = document.getElementById("submission-form");
-  const authNotice = document.getElementById("auth-required-notice");
+  document.getElementById("go-to-entry").textContent = currentUser ? "접수 화면으로 ↓" : "로그인하고 참여하기";
   updateSubmissionFormLabels(contest);
   formContainer.classList.remove("has-existing-submission");
   formContainer.classList.add("is-loading");
@@ -2970,12 +2970,10 @@ async function checkAndRenderSubmissionArea(contest) {
 
   if (!currentUser) {
     formContainer.classList.remove("is-loading");
-    authNotice.style.display = "flex";
     subForm.style.display = "none";
     return;
   }
 
-  authNotice.style.display = "none";
   subForm.style.display = "none";
 
   // 로딩 인디케이터 표시
@@ -2993,7 +2991,14 @@ async function checkAndRenderSubmissionArea(contest) {
 
   // 이 요청이 시작된 이후 드로어가 다른 공모전으로 전환됐다면, 이 응답은 이미 낡은 것이므로 화면에 반영하지 않습니다.
   if (requestToken !== submissionAreaRequestToken) return;
-
+  if (!mySubmissions) {
+    loadingIndicator.innerHTML = '<p>기존 제출 내역을 확인하지 못했어요.</p><button type="button" class="btn btn-secondary">다시 시도</button>';
+    loadingIndicator.querySelector("button").onclick = () => {
+      checkAndRenderSubmissionArea(contest);
+      updateLiveCounters();
+    };
+    return;
+  }
 
   // 로더 제거
   const activeLoader = document.getElementById("submission-loading-indicator");
@@ -3001,8 +3006,8 @@ async function checkAndRenderSubmissionArea(contest) {
   formContainer.classList.remove("is-loading");
 
   const existingSubmission = mySubmissions.find(s => s.contestId === contest.id);
-
   if (existingSubmission) {
+    document.getElementById("go-to-entry").textContent = "제출한 작품 확인 ↓";
     formContainer.classList.add("has-existing-submission");
     // 2. 이미 제출한 작품이 있을 때: 상세 정보 노출 및 삭제 유도
     const viewDiv = document.createElement("div");
@@ -3047,7 +3052,7 @@ async function checkAndRenderSubmissionArea(contest) {
             ${entryData.description ? `
               <div style="margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); width: 100%; text-align: left; background: var(--bg-primary); padding: 10px; border: 1px solid var(--border-color); border-radius: 6px;">
                 <strong>곡 소개 및 제작 의도:</strong>
-                <p style="margin: 4px 0 0 0; white-space: pre-wrap; color: var(--text-primary); line-height: 1.4;">${entryData.description}</p>
+                <p style="margin: 4px 0 0 0; white-space: pre-wrap; color: var(--text-primary); line-height: 1.4;">${escapeHtml(entryData.description)}</p>
               </div>
             ` : ''}
           </div>
@@ -3064,8 +3069,8 @@ async function checkAndRenderSubmissionArea(contest) {
     } else if (entryData["book-title"]) {
       contentHtml += `
         <div class="submitted-text-preview">
-          <p><strong>📖 추천 도서:</strong> ${entryData["book-title"]} (${entryData["book-author"] || "저자 미상"})</p>
-          <p style="margin-top: 6px;"><strong>✍️ 추천 사유:</strong> "${entryData["book-review"]}"</p>
+          <p><strong>📖 추천 도서:</strong> ${escapeHtml(entryData["book-title"])} (${escapeHtml(entryData["book-author"] || "저자 미상")})</p>
+          <p style="margin-top: 6px;"><strong>✍️ 추천 사유:</strong> "${escapeHtml(entryData["book-review"] || entryData["book-text"])}"</p>
         </div>
       `;
     } else if (entryData.type === "text") {
@@ -3073,7 +3078,7 @@ async function checkAndRenderSubmissionArea(contest) {
         <div class="submitted-text-preview">
           <p><strong>✍️ 필사 구절:</strong></p>
           <blockquote style="font-family: serif; white-space: pre-line; background: var(--bg-tertiary); padding: 12px; border-radius: 6px; margin: 8px 0; border: 1px solid var(--border-color); color: var(--text-primary);">
-            ${entryData.text}
+            ${escapeHtml(entryData.text)}
           </blockquote>
         </div>
       `;
@@ -3114,6 +3119,7 @@ async function checkAndRenderSubmissionArea(contest) {
 
 // 서랍(Drawer) 내에서 직접 취소를 처리하는 전역 핸들러
 window.cancelSubmissionInDrawer = async function (entryId) {
+  const requestToken = submissionAreaRequestToken;
   if (confirm("정말 이 작품의 접수를 취소하고 삭제하시겠습니까? 한 번 지워진 접수 데이터는 복구할 수 없습니다.")) {
     if (GOOGLE_SHEET_API_URL) {
       // [사은품 보존] 삭제 전에 기존 제출물의 prizeStatus를 임시 저장
@@ -3121,7 +3127,7 @@ window.cancelSubmissionInDrawer = async function (entryId) {
       if (activeContest) {
         try {
           const myList = await getMySubmissions();
-          const oldEntry = myList.find(s => s.id === entryId);
+          const oldEntry = myList?.find(s => s.id === entryId);
           if (oldEntry && oldEntry.data && oldEntry.data.prizeStatus === "delivered") {
             const preserveKey = `${currentUser.userKey}_${activeContest.id}`;
             _preservedPrizeStatus.set(preserveKey, "delivered");
@@ -3132,7 +3138,7 @@ window.cancelSubmissionInDrawer = async function (entryId) {
         }
       }
 
-      showToast("클라우드에서 접수를 파기하고 있습니다...", "info");
+      showToast("접수를 취소하고 있어요.", "info");
       const payload = {
         action: "deleteSubmission",
         id: entryId,
@@ -3146,11 +3152,11 @@ window.cancelSubmissionInDrawer = async function (entryId) {
           return;
         }
 
-        showToast("작품 접수 정보가 성공적으로 취소 및 삭제 처리되었습니다. ✨", "success");
+        showToast("접수를 취소하고 작품을 삭제했어요.", "success");
         invalidateLibraryCache();
         invalidateMySubmissionsCache();
         updateLiveCounters();
-        if (activeContest) {
+        if (activeContest && requestToken === submissionAreaRequestToken) {
           checkAndRenderSubmissionArea(activeContest);
         }
       } catch (e) {
@@ -3162,18 +3168,6 @@ window.cancelSubmissionInDrawer = async function (entryId) {
     }
   }
 };
-
-function getGradientForContest(id) {
-  const gradients = {
-    keyring: "linear-gradient(135deg, #6366f1 0%, #a855f7 100%)",
-    cuttoon: "linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)",
-    library: "linear-gradient(135deg, #10b981 0%, #3b82f6 100%)",
-    transcription: "linear-gradient(135deg, #14b8a6 0%, #0d9488 100%)",
-    pixelart: "linear-gradient(135deg, #ec4899 0%, #f43f5e 100%)",
-    sound_album: "linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%)"
-  };
-  return gradients[id] || "linear-gradient(135deg, #374151 0%, #111827 100%)";
-}
 
 // ====================================================
 // GENERATE CUSTOM SUBMISSION FIELD FORM TYPES
@@ -3188,8 +3182,9 @@ function updateSubmissionFormLabels(contest) {
   }
 
   if (submitBtn) {
+    submitBtn.disabled = false;
     submitBtn.style.display = contest.id === "pixelart" ? "none" : "block";
-    submitBtn.textContent = isZep ? "참여 완료하기" : "작품 제출 완료하기";
+    submitBtn.textContent = isZep ? "참여 완료하기" : "작품 제출하기";
   }
 }
 
@@ -3358,12 +3353,12 @@ function setupDynamicFormFields(contest) {
 
       <div id="pixel-upload-container" style="display: block; padding: 20px 0;">
         <label style="margin-bottom: 8px;">작품 이미지 업로드</label>
-        <div id="file-dropzone" class="file-dropzone">
+        <div id="file-dropzone" class="file-dropzone" role="button" tabindex="0">
           <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
           </svg>
           <div class="dropzone-text">
-            파일을 이곳에 끌어다 놓거나 <span>기기에서 탐색</span>
+            <span>파일 선택</span> 또는 여기에 끌어 놓기
           </div>
           <div class="helper-text">${contest.placeholder}</div>
           <input type="file" id="submission-file" accept="image/*" style="display: none;" required>
@@ -3417,12 +3412,12 @@ function setupDynamicFormFields(contest) {
   } else if (contest.submissionType === "image") {
     container.innerHTML = `
       <label>${contest.inputLabel}</label>
-      <div id="file-dropzone" class="file-dropzone">
+      <div id="file-dropzone" class="file-dropzone" role="button" tabindex="0">
         <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
         </svg>
         <div class="dropzone-text">
-          파일을 이곳에 끌어다 놓거나 <span>기기에서 탐색</span>
+          <span>파일 선택</span> 또는 여기에 끌어 놓기
         </div>
         <div class="helper-text">${contest.placeholder}</div>
         <input type="file" id="submission-file" accept="image/*" style="display: none;" required>
@@ -3465,14 +3460,14 @@ function setupDynamicFormFields(contest) {
   else if (contest.submissionType === "audio") {
     container.innerHTML = `
       <label>${contest.inputLabel}</label>
-      <div id="file-dropzone" class="file-dropzone">
+      <div id="file-dropzone" class="file-dropzone" role="button" tabindex="0">
         <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 18V5l12-2v13"></path>
           <circle cx="6" cy="18" r="3"></circle>
           <circle cx="18" cy="16" r="3"></circle>
         </svg>
         <div class="dropzone-text">
-          음악 파일을 이곳에 끌어다 놓거나 <span>기기에서 탐색</span>
+          음악 <span>파일 선택</span> 또는 여기에 끌어 놓기
         </div>
         <div class="helper-text">${contest.placeholder}</div>
         <input type="file" id="submission-file" accept="audio/*, .mp3, .wav, .m4a" style="display: none;" required>
@@ -3583,7 +3578,7 @@ function setupDynamicFormFields(contest) {
       </div>
       
       <div id="method-file-container">
-        <div id="file-dropzone" class="file-dropzone">
+        <div id="file-dropzone" class="file-dropzone" role="button" tabindex="0">
           <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
           </svg>
@@ -4260,7 +4255,7 @@ function initPixelArtEditor() {
 
   // ==== Load Draft (Local Backup First) ====
   if (currentUser) {
-    const draftKey = `soro_pixelart_draft_${currentUser.userKey}`;
+    const draftKey = schoolYear > 2026 ? `soro_pixelart_draft_${schoolYear}_${currentUser.uid}` : `soro_pixelart_draft_${currentUser.userKey}`;
     const draftData = localStorage.getItem(draftKey);
     if (draftData) {
       try {
@@ -5099,7 +5094,7 @@ function initPixelArtEditor() {
       if (!currentUser) return;
 
       // 1. Local backup first
-      const draftKey = `soro_pixelart_draft_${currentUser.userKey}`;
+      const draftKey = schoolYear > 2026 ? `soro_pixelart_draft_${schoolYear}_${currentUser.uid}` : `soro_pixelart_draft_${currentUser.userKey}`;
       localStorage.setItem(draftKey, JSON.stringify(pixelData));
 
       // 2. Remote sheets database cloud sync
@@ -5115,7 +5110,7 @@ function initPixelArtEditor() {
         };
 
         try {
-          await callBackend(delPayload);
+          if (BACKEND_MODE === "sheets") await callBackend(delPayload);
 
           // save new draft
           const newDraftEntry = {
@@ -5167,12 +5162,12 @@ function initPixelArtEditor() {
     try {
       const myList = await getMySubmissions();
       if (Array.isArray(myList)) {
-        const cloudDraft = myList.find(entry => entry.id === `pixelart_draft_${currentUser.userKey}`);
+        const cloudDraft = myList.find(entry => entry.contestId === "pixelart_draft");
         if (cloudDraft && cloudDraft.data && Array.isArray(cloudDraft.data.pixelData)) {
           pixelData = cloudDraft.data.pixelData;
           renderGrid();
           // update local backup
-          const draftKey = `soro_pixelart_draft_${currentUser.userKey}`;
+          const draftKey = schoolYear > 2026 ? `soro_pixelart_draft_${schoolYear}_${currentUser.uid}` : `soro_pixelart_draft_${currentUser.userKey}`;
           localStorage.setItem(draftKey, JSON.stringify(pixelData));
           showToast("클라우드에서 이전 작업 내역을 동기화했습니다. ☁️✨", "success");
         }
@@ -5244,6 +5239,51 @@ function exportPixelArtToBase64() {
 }
 
 function setupEventListeners() {
+  document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || document.querySelector("dialog[open], #force-pw-modal")) return;
+    const image = document.getElementById("image-fullscreen-modal");
+    if (image?.style.display === "flex") {
+      if (event.key === "Escape") image.click();
+      return;
+    }
+    if (document.querySelector('#did-exhibition-modal[aria-hidden="false"]')) {
+      if (event.key === "Escape" && !isDidKioskMode) closeDIDExhibition();
+      return;
+    }
+    const drawer = document.querySelector('.drawer[aria-hidden="false"]');
+    if (!drawer) return;
+    if (event.key === "Escape") {
+      const close = drawer.classList.contains("pixel-fullscreen") ? "#pixel-close-editor" : ".drawer-close-btn, .admin-drawer-close-btn";
+      drawer.querySelector(close)?.click();
+    } else if (event.target.matches(".file-dropzone") && ["Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      event.target.click();
+    } else if (event.key === "Tab") {
+      const items = [...drawer.querySelectorAll('a[href], button, input, select, textarea, [tabindex="0"]')]
+        .filter(el => !el.disabled && el.offsetWidth);
+      const first = items[0], last = items.at(-1);
+      if (event.target === (event.shiftKey ? first : last) || !drawer.contains(event.target)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+  });
+  document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+  if (BACKEND_MODE === "sheets") document.getElementById("signup-password").placeholder = "비밀번호 4자 이상";
+  document.getElementById("contest-filter").addEventListener("change", renderContestGrid);
+  document.getElementById("go-to-entry").addEventListener("click", () => {
+    if (!currentUser) {
+      const contest = activeContest;
+      closeContestDrawer();
+      activeContest = contest;
+      openAuthDrawer();
+      return;
+    }
+    switchDrawerTab("guide");
+    const area = document.getElementById("submission-form-container");
+    area.focus({ preventScroll: true });
+    area.scrollIntoView({ block: "start" });
+  });
   document.getElementById("contest-drawer-overlay").addEventListener("click", closeContestDrawer);
   document.getElementById("contest-drawer-close").addEventListener("click", closeContestDrawer);
   
@@ -5267,11 +5307,6 @@ function setupEventListeners() {
   });
 
   document.getElementById("auth-trigger-btn").addEventListener("click", () => openAuthDrawer("login"));
-  document.getElementById("auth-redirect-btn").addEventListener("click", () => {
-    closeContestDrawer();
-    openAuthDrawer("login");
-  });
-
   document.getElementById("auth-drawer-overlay").addEventListener("click", closeAuthDrawer);
   document.getElementById("auth-drawer-close").addEventListener("click", closeAuthDrawer);
 
@@ -5282,16 +5317,15 @@ function setupEventListeners() {
 
   const lookupDrawer = document.getElementById("lookup-drawer");
   document.getElementById("lookup-toggle-btn").addEventListener("click", () => {
-    lookupDrawer.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
+    document.getElementById("lookup-year").value = String(schoolYear);
+    setDrawerOpen(lookupDrawer, true);
     executeLoggedInLookup();
   });
   document.getElementById("lookup-drawer-overlay").addEventListener("click", closeLookupDrawer);
   document.getElementById("lookup-drawer-close").addEventListener("click", closeLookupDrawer);
 
   function closeLookupDrawer() {
-    lookupDrawer.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
+    setDrawerOpen(lookupDrawer, false);
   }
 
   // Handle Login submission
@@ -5339,8 +5373,11 @@ function setupEventListeners() {
           return;
         }
 
+        if (!confirm("비밀번호를 초기화하면 지금 쓰는 비밀번호로 로그인할 수 없어요. 임시 비밀번호를 받을까요?")) return;
+        const code = schoolYear > 2026 ? prompt("선생님이 준 비밀번호 초기화 코드를 입력하세요.") : "";
+        if (schoolYear > 2026 && !code?.trim()) return;
         resetBtn.disabled = true;
-        requestPasswordReset(grade.value, classNum.value, number.value, name.value.trim())
+        requestPasswordReset(grade.value, classNum.value, number.value, name.value.trim(), code)
           .finally(() => { resetBtn.disabled = false; });
         return;
       }
@@ -5510,6 +5547,11 @@ function validateSignupForm() {
     name.parentElement.classList.add("has-error");
     showToast("이름을 입력해 주세요.", "error");
     isValid = false;
+  } else if (schoolYear > 2026) {
+    if (!document.getElementById("signup-code").value.trim()) {
+      showToast("선생님이 준 가입 코드를 입력하세요.", "error");
+      isValid = false;
+    }
   } else if (/[0-9\-_\s]/.test(nameVal) || nameVal.indexOf("반") >= 0) {
     name.parentElement.classList.add("has-error");
     showToast("이름만 적어 주세요. 학년·반·번호는 위에서 이미 선택했습니다. (예: 4-1방준후 ❌ → 방준후 ⭕)", "error");
@@ -5519,7 +5561,9 @@ function validateSignupForm() {
     showToast("이름을 두 글자 이상 입력해 주세요.", "error");
     isValid = false;
   }
-  if (!pass.value || pass.value.length < 4) {
+  const minLength = BACKEND_MODE === "firebase" ? 6 : 4;
+  if (pass.value.length < minLength) {
+    pass.parentElement.querySelector(".error-message").textContent = `비밀번호를 ${minLength}자 이상 입력해 주세요.`;
     pass.parentElement.classList.add("has-error");
     isValid = false;
   }
@@ -5698,10 +5742,11 @@ async function executeSubmit() {
   const pixelDrawBtn = document.getElementById("pixel-submit-draw");
   const pixelUploadBtn = document.getElementById("pixel-submit-upload");
 
-  let originalBtnText = "작품 제출 완료하기";
+  let originalBtnText = "작품 제출하기";
   let originalPixelDrawText = "작품 최종 제출";
   let originalPixelUploadText = "업로드 파일 제출하기";
 
+  const requestToken = submissionAreaRequestToken;
   const isZepSubmit = activeContest.id.startsWith("zepquiz");
 
   if (submitBtn) {
@@ -5731,6 +5776,7 @@ async function executeSubmit() {
 
       if (result.status === "error") {
         showToast(result.message, "error");
+        if (requestToken !== submissionAreaRequestToken) return;
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.textContent = originalBtnText;
@@ -5746,25 +5792,25 @@ async function executeSubmit() {
         return;
       }
 
-      const successMsg = isZepSubmit
-        ? `${activeContest.title} 이벤트 참여 확인이 성공적으로 기록되었습니다! ✅`
-        : `${activeContest.title} 대회의 작품 접수가 성공적으로 클라우드에 기록되었습니다! 🎨`;
-      showToast(successMsg, "success");
+      showToast(isZepSubmit ? "퀴즈 참여를 기록했어요." : `${newEntry.contestTitle} 작품을 제출했어요.`, "success");
 
       // 방금 낸 작품이 갤러리에 바로 보이도록 캐시를 비웁니다.
       invalidateLibraryCache();
       invalidateMySubmissionsCache();
 
+      updateLiveCounters();
+      if (requestToken !== submissionAreaRequestToken) return;
       // 독서 엽서는 제출이 끝이 아니라 전시의 시작입니다.
       // 서랍을 닫아버리는 대신 갤러리로 이어서, 친구들 작품을 보고 반응을 남기게 합니다.
       if (activeContest.id === "library") {
+        checkAndRenderSubmissionArea(activeContest);
         pendingScrollToSubmissionId = newEntry.id;
         switchDrawerTab("gallery");
       } else {
         closeContestDrawer();
       }
-      updateLiveCounters();
     } catch (e) {
+      if (requestToken !== submissionAreaRequestToken) return;
       console.error(e);
       showToast("네트워크 연결이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.", "error");
       if (submitBtn) {
@@ -5803,25 +5849,44 @@ async function executeSubmit() {
 async function executeLoggedInLookup() {
   if (!currentUser) return;
 
+  const owner = currentUser;
+  const picker = document.getElementById("lookup-year");
+  const year = Number(picker.value) || schoolYear;
+  const archive = year !== schoolYear;
   const container = document.getElementById("results-container");
-  container.innerHTML = `<div class="empty-results">내역을 안전하게 불러오고 있습니다...</div>`;
+  document.getElementById("lookup-level-container").replaceChildren();
+  container.innerHTML = '<div class="empty-results">접수 내역을 불러오고 있어요.</div>';
 
   let mySubmissions = [];
 
   if (GOOGLE_SHEET_API_URL) {
     // 같은 세션에서 이미 받아온 목록이 있으면 즉시 보여줍니다.
     // (제출·취소 시 캐시를 비우므로 항상 최신 내역입니다)
-    mySubmissions = await getMySubmissions();
+    if (archive) {
+      const result = await callBackend({action:"getSubmissions",year});
+      mySubmissions = result.status === "success" ? result.data : null;
+    } else mySubmissions = await getMySubmissions();
   } else {
     showToast("네트워크 연결이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.", "error");
   }
 
+  if (owner !== currentUser || year !== (Number(picker.value) || schoolYear)) return;
+  if (!mySubmissions) {
+    document.getElementById("lookup-level-container").replaceChildren();
+    container.innerHTML = '<p>접수 내역을 불러오지 못했어요.</p><button class="btn btn-secondary">다시 시도</button>';
+    container.querySelector("button").onclick = () => {
+      executeLoggedInLookup();
+      updateLiveCounters();
+    };
+    return;
+  }
   // 임시저장 본은 제출 목록 리스트에서 제외
-  mySubmissions = mySubmissions.filter(entry => entry.contestId !== "pixelart_draft");
+  mySubmissions = mySubmissions.filter(entry => entry.contestId !== "pixelart_draft")
+    .sort((a, b) => parseSubmissionTime(b.timestamp) - parseSubmissionTime(a.timestamp));
 
   // === [신설] 게이미피케이션 레벨링 시스템 렌더링 ===
   const levelContainer = document.getElementById("lookup-level-container");
-  if (levelContainer) {
+  if (levelContainer && !archive) {
     const completedContests = new Set();
     mySubmissions.forEach(entry => {
       completedContests.add(entry.contestId);
@@ -5843,7 +5908,7 @@ async function executeLoggedInLookup() {
       { title: "전설의 크리에이터 🏆", desc: "경배하라! 모든 공모전 미션을 완벽 정복한 청주소로초 최고의 크리에이티브 히어로!", icon: "🏆" }
     ];
 
-    const currentLevelInfo = levels[completedCount] || levels[0];
+    const currentLevelInfo = levels[Math.min(completedCount, levels.length - 1)];
     const nextLevelInfo = levels[completedCount + 1] || null;
 
     let stageBadgesHtml = visibleContests.map(contest => {
@@ -5862,6 +5927,8 @@ async function executeLoggedInLookup() {
       : `🎉 모든 공모전 미션을 정복하여 최고 레벨에 도달했습니다!`;
 
     levelContainer.innerHTML = `
+      <details>
+        <summary>내 도전 기록 · ${completedCount} / ${totalCount} 완료</summary>
       <div class="level-card">
         <div class="level-card-header">
           <div class="level-info">
@@ -5884,12 +5951,13 @@ async function executeLoggedInLookup() {
         </div>
         
         <div class="level-stages-grid">
-          <div class="stages-grid-title">미션 달성 보드 (Mission Board)</div>
+          <div class="stages-grid-title">공모전별 도전 기록</div>
           <div class="stages-grid-container">
             ${stageBadgesHtml}
           </div>
         </div>
       </div>
+      </details>
     `;
 
     // Trigger width animation after rendering
@@ -5904,8 +5972,7 @@ async function executeLoggedInLookup() {
   if (mySubmissions.length === 0) {
     container.innerHTML = `
       <div class="empty-results">
-        😢 아직 본 계정으로 응모 및 접수된 공모 작품이 없습니다.<br>
-        진행 중인 대회를 확인하시고 소중한 첫 작품을 접수해보세요!
+        아직 제출한 작품이 없어요.
       </div>
     `;
     return;
@@ -5936,7 +6003,7 @@ async function executeLoggedInLookup() {
       const downloadUrl = isDrive ? `https://drive.google.com/uc?export=download&id=${driveId}` : entryData.image;
 
       contentHtml += `
-        <div style="margin-top: 10px;"><strong>제출한 이미지 시안:</strong></div>
+        ${entryData["book-title"] ? `<strong>${escapeHtml(entryData["book-title"])}</strong>` : ""}
         <div class="submitted-media-preview-container" style="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
           <div style="border: 1px solid var(--border-color); padding: 6px; background: var(--bg-tertiary); display: flex; justify-content: center; overflow: hidden; max-height: 180px;">
             <img class="submission-thumbnail" src="${displayUrl}" alt="제출 이미지" style="max-width: 100%; max-height: 160px; object-fit: contain; border: 1px solid var(--border-color);">
@@ -5962,7 +6029,7 @@ async function executeLoggedInLookup() {
             ${entryData.description ? `
               <div style="margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary); width: 100%; text-align: left; background: var(--bg-primary); padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                 <strong>곡 소개 및 제작 의도:</strong>
-                <p style="margin: 2px 0 0 0; white-space: pre-wrap; color: var(--text-primary); line-height: 1.3;">${entryData.description}</p>
+                <p style="margin: 2px 0 0 0; white-space: pre-wrap; color: var(--text-primary); line-height: 1.3;">${escapeHtml(entryData.description)}</p>
               </div>
             ` : ''}
           </div>
@@ -5979,8 +6046,8 @@ async function executeLoggedInLookup() {
     }
     else if (entryData && entryData["book-title"]) {
       contentHtml += `
-        <div><strong>추천 도서:</strong> ${entryData["book-title"]} (${entryData["book-author"] || "저자 미상"})</div>
-        <div><strong>추천 사유 & 평점:</strong> "${entryData["book-review"]}"</div>
+        <div><strong>추천 도서:</strong> ${escapeHtml(entryData["book-title"])} (${escapeHtml(entryData["book-author"] || "저자 미상")})</div>
+        <div><strong>추천 사유 & 평점:</strong> "${escapeHtml(entryData["book-review"] || entryData["book-text"])}"</div>
       `;
     }
 
@@ -5988,7 +6055,7 @@ async function executeLoggedInLookup() {
       contentHtml += `
         <div><strong>필사 텍스트 구절:</strong></div>
         <div style="font-family: serif; white-space: pre-line; background: var(--bg-tertiary); padding: 12px; border-radius: 6px; margin-top: 4px; border: 1px solid var(--border-color); color: var(--text-primary);">
-          ${entryData.text}
+          ${escapeHtml(entryData.text)}
         </div>
       `;
     }
@@ -6001,17 +6068,17 @@ async function executeLoggedInLookup() {
     card.innerHTML = `
       <div class="submitted-card-header">
         <div class="submitted-card-title-group">
-          <h4>${entry.contestTitle}</h4>
-          <div class="submitted-card-date">제출 시각: ${entry.timestamp}</div>
+          <h4>${escapeHtml(entry.contestTitle || CONTESTS_DATA.find(c => c.id === entry.contestId)?.title)}</h4>
+          <div class="submitted-card-date">제출일 ${escapeHtml(entry.timestamp)}</div>
           ${prizeBadgeHtml}
         </div>
       </div>
       <div class="submitted-card-body">
-        <div><strong>소속 인적 사항:</strong> ${entry.studentGrade}학년 ${entry.studentClass}반 ${entry.studentNumber}번</div>
+        <div>${escapeHtml(entry.studentGrade)}학년 ${escapeHtml(entry.studentClass)}반 ${escapeHtml(entry.studentNumber)}번</div>
         ${contentHtml}
       </div>
       <div class="submitted-card-footer">
-        <button class="delete-entry-btn" onclick="confirmDeleteEntry('${entry.id}')">
+        <button type="button" class="delete-entry-btn">
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
           </svg>
@@ -6020,6 +6087,10 @@ async function executeLoggedInLookup() {
       </div>
     `;
 
+    if (archive) {
+      card.querySelector(".submitted-card-footer").remove();
+      card.querySelector(".prize-badge.waiting")?.remove();
+    } else card.querySelector(".delete-entry-btn").onclick = () => confirmDeleteEntry(entry.id);
     container.appendChild(card);
   });
 }
@@ -6028,7 +6099,7 @@ async function executeLoggedInLookup() {
 window.confirmDeleteEntry = async function (entryId) {
   if (confirm("정말 이 작품의 접수를 취소하고 삭제하시겠습니까? 한 번 지워진 접수 데이터는 복구할 수 없습니다.")) {
     if (GOOGLE_SHEET_API_URL) {
-      showToast("클라우드에서 접수를 파기하고 있습니다...", "info");
+      showToast("접수를 취소하고 있어요.", "info");
       const payload = {
         action: "deleteSubmission",
         id: entryId,
@@ -6042,29 +6113,13 @@ window.confirmDeleteEntry = async function (entryId) {
           return;
         }
 
-        const element = document.getElementById(`entry-${entryId}`);
-        if (element) {
-          element.style.transition = "all 0.3s ease";
-          element.style.opacity = "0";
-          element.style.transform = "translateY(15px)";
-          setTimeout(() => {
-            element.remove();
-
-            const container = document.getElementById("results-container");
-            if (container.children.length === 0) {
-              container.innerHTML = `
-                <div class="empty-results">
-                  ✨ 모든 접수 취소가 처리되었습니다.
-                </div>
-              `;
-            }
-          }, 300);
-        }
-
-        showToast("작품 접수 정보가 성공적으로 취소 및 삭제 처리되었습니다.", "success");
+        showToast("접수를 취소하고 작품을 삭제했어요.", "success");
         invalidateLibraryCache();
         invalidateMySubmissionsCache();
         updateLiveCounters();
+        if (document.getElementById("lookup-drawer").getAttribute("aria-hidden") === "false") {
+          executeLoggedInLookup();
+        }
       } catch (e) {
         console.error(e);
         showToast("네트워크 연결이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.", "error");
@@ -6097,12 +6152,21 @@ async function updateLiveCounters() {
     // (예전에는 로그아웃 직후 늦게 도착한 응답이 "0개"를 이전 사용자의 숫자로 덮어썼습니다)
     if (!currentUser || currentUser.userKey !== requestedFor) return;
 
+    if (!myList) {
+      counterEl.textContent = "";
+      return;
+    }
     const filtered = myList.filter(entry => entry.contestId !== "pixelart_draft");
     counterEl.textContent = `${filtered.length}개`;
+    document.querySelectorAll(".contest-card .status-active").forEach(badge => {
+      const card = badge.closest(".contest-card");
+      const submitted = filtered.some(entry => entry.contestId === card.dataset.id);
+      card.querySelector(".card-action").textContent = submitted ? "제출 확인 →" : "참여하기 →";
+    });
   } catch (e) {
     console.error("Failed to query live counter count remotely:", e);
     if (currentUser && currentUser.userKey === requestedFor) {
-      counterEl.textContent = "0개";
+      counterEl.textContent = "";
     }
   }
 }
@@ -6119,17 +6183,17 @@ function showToast(message, type = "info") {
 
   toast.innerHTML = `
     <span style="font-size: 1.25rem;">${iconHtml}</span>
-    <span class="toast-message">${message}</span>
+    <span class="toast-message">${escapeHtml(message)}</span>
   `;
 
-  container.appendChild(toast);
+  container.replaceChildren(toast);
 
   setTimeout(() => toast.classList.add("show"), 10);
 
   setTimeout(() => {
     toast.classList.remove("show");
     setTimeout(() => toast.remove(), 400);
-  }, 4000);
+  }, type === "success" ? 1800 : 4000);
 }
 
 // ====================================================
@@ -6184,12 +6248,7 @@ function parseKoreanDate(dateStr) {
 
 
 let adminAllSubmissions = [];
-let adminCurrentContestFilter = "all";
-let adminCurrentGradeFilter = "all";
-let adminCurrentClassOnlyFilter = "all"; // "all" | "1" | "2" | "3"
-let adminSearchQuery = "";
-let adminStarFilter = "all"; // "all" | "starred"
-let adminPrizeFilter = "all"; // "all" | "waiting" | "delivered"
+let adminGalleryCurrentLimit = 24;
 
 // 1. Initialize Event Listeners
 function initAdminPanel() {
@@ -6198,81 +6257,29 @@ function initAdminPanel() {
   const overlay = document.getElementById("admin-drawer-overlay");
   const syncBtn = document.getElementById("admin-sync-btn");
   const exportBtn = document.getElementById("admin-export-csv-btn");
-  const searchInput = document.getElementById("admin-search-input");
-  
-  if (triggerBtn) triggerBtn.addEventListener("click", openAdminDrawer);
-  if (closeBtn) closeBtn.addEventListener("click", closeAdminDrawer);
-  if (overlay) overlay.addEventListener("click", closeAdminDrawer);
-  if (syncBtn) syncBtn.addEventListener("click", fetchAndRenderAdminData);
-  if (exportBtn) exportBtn.addEventListener("click", exportSubmissionsToCSV);
-  
-  if (searchInput) {
-    searchInput.addEventListener("input", (e) => {
-      adminSearchQuery = e.target.value.trim().toLowerCase();
-      adminGalleryCurrentLimit = 24;
-      renderAdminSubmissionsTable();
-    });
-  }
+  triggerBtn.addEventListener("click", openAdminDrawer);
+  closeBtn.addEventListener("click", closeAdminDrawer);
+  overlay.addEventListener("click", closeAdminDrawer);
+  syncBtn.addEventListener("click", fetchAndRenderAdminData);
+  exportBtn.addEventListener("click", exportSubmissionsToCSV);
 
-  // Star filter chips
-  const starFilters = document.getElementById("admin-star-filters");
-  if (starFilters) {
-    starFilters.querySelectorAll(".admin-filter-chip").forEach(chip => {
-      chip.addEventListener("click", (e) => {
-        starFilters.querySelectorAll(".admin-filter-chip").forEach(c => c.classList.remove("active"));
-        e.target.classList.add("active");
-        adminStarFilter = e.target.dataset.filter;
-        adminGalleryCurrentLimit = 24;
-        renderAdminSubmissionsTable();
-      });
-    });
+  const filters = document.getElementById("admin-filters");
+  const contests = document.getElementById("admin-contest-filters");
+  const grades = document.getElementById("admin-grade-selector");
+  for (const contest of CONTESTS_DATA) {
+    if (!contest.id.startsWith("zepquiz")) contests.add(new Option(contest.title, contest.id));
   }
-
-  // Prize filter chips
-  const prizeFilters = document.getElementById("admin-prize-filters");
-  if (prizeFilters) {
-    prizeFilters.querySelectorAll(".admin-filter-chip").forEach(chip => {
-      chip.addEventListener("click", (e) => {
-        prizeFilters.querySelectorAll(".admin-filter-chip").forEach(c => c.classList.remove("active"));
-        e.target.classList.add("active");
-        adminPrizeFilter = e.target.dataset.filter;
-        adminGalleryCurrentLimit = 24;
-        renderAdminSubmissionsTable();
-      });
-    });
-  }
-
-  // Contest filter chips
-  const contestFilters = document.getElementById("admin-contest-filters");
-  if (contestFilters) {
-    contestFilters.querySelectorAll(".admin-filter-chip").forEach(chip => {
-      chip.addEventListener("click", (e) => {
-        contestFilters.querySelectorAll(".admin-filter-chip").forEach(c => c.classList.remove("active"));
-        e.target.classList.add("active");
-        adminCurrentContestFilter = e.target.dataset.filter;
-        adminGalleryCurrentLimit = 24;
-        renderAdminSubmissionsTable();
-      });
-    });
-  }
-
-  // Two-Tier Grade Selector
-  const gradeSelector = document.getElementById("admin-grade-selector");
-  if (gradeSelector) {
-    gradeSelector.querySelectorAll(".admin-capsule").forEach(capsule => {
-      capsule.addEventListener("click", (e) => {
-        gradeSelector.querySelectorAll(".admin-capsule").forEach(c => c.classList.remove("active"));
-        e.target.classList.add("active");
-        
-        adminCurrentGradeFilter = e.target.dataset.grade;
-        adminCurrentClassOnlyFilter = "all";
-        adminGalleryCurrentLimit = 24;
-        
-        renderAdminClassSelector();
-        renderAdminSubmissionsTable();
-      });
-    });
-  }
+  for (const grade of Object.keys(GRADE_CLASS_LIMITS)) grades.add(new Option(grade + "학년", grade));
+  filters.addEventListener("submit", event => event.preventDefault());
+  filters.addEventListener("input", event => {
+    if (event.target === grades) renderAdminClassSelector();
+    adminGalleryCurrentLimit = 24;
+    renderAdminSubmissionsGallery();
+  });
+  document.getElementById("admin-reset-filters").addEventListener("click", () => {
+    filters.reset();
+    grades.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 
 // 2. Open / Close Admin Drawer
@@ -6285,21 +6292,14 @@ function openAdminDrawer() {
 
   const drawer = document.getElementById("admin-drawer");
   if (drawer) {
-    drawer.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
-    adminCurrentGradeFilter = "all";
-    adminCurrentClassOnlyFilter = "all";
-    
-    // Reset grade active tabs
-    const gradeSelector = document.getElementById("admin-grade-selector");
-    if (gradeSelector) {
-      gradeSelector.querySelectorAll(".admin-capsule").forEach(c => c.classList.remove("active"));
-      const allBtn = gradeSelector.querySelector('[data-grade="all"]');
-      if (allBtn) allBtn.classList.add("active");
-    }
-    
+    document.getElementById("admin-summary").open = window.innerWidth > 950;
+    setDrawerOpen(drawer, true);
+    adminYear = schoolYear;
+    document.getElementById("admin-year").value = String(schoolYear);
+    document.getElementById("admin-filters").reset();
+    adminGalleryCurrentLimit = 24;
     renderAdminClassSelector();
-    setAdminTabMode(adminCurrentTabMode || "contest");
+    setAdminTabMode("contest");
     fetchAndRenderAdminData();
   }
 }
@@ -6307,39 +6307,18 @@ function openAdminDrawer() {
 function closeAdminDrawer() {
   const drawer = document.getElementById("admin-drawer");
   if (drawer) {
-    drawer.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
+    setDrawerOpen(drawer, false);
+    window.clearYearPanel?.();
   }
 }
 
 // 3. Render Two-Tier Class Selector (Sub-Tier)
 function renderAdminClassSelector() {
-  const container = document.getElementById("admin-class-selector");
-  if (!container) return;
-
-  if (adminCurrentGradeFilter === "all") {
-    container.style.display = "none";
-    container.innerHTML = "";
-    return;
-  }
-
-  container.style.display = "flex";
-  let html = `<button class="admin-capsule active" data-class="all">전체 반</button>`;
-  const maxClass = GRADE_CLASS_LIMITS[adminCurrentGradeFilter] || 3;
-  for (let classNum = 1; classNum <= maxClass; classNum++) {
-    html += `<button class="admin-capsule" data-class="${classNum}">${classNum}반</button>`;
-  }
-  container.innerHTML = html;
-
-  container.querySelectorAll(".admin-capsule").forEach(capsule => {
-    capsule.addEventListener("click", (e) => {
-      container.querySelectorAll(".admin-capsule").forEach(c => c.classList.remove("active"));
-      e.target.classList.add("active");
-      adminCurrentClassOnlyFilter = e.target.dataset.class;
-      adminGalleryCurrentLimit = 24;
-      renderAdminSubmissionsTable();
-    });
-  });
+  const grade = document.getElementById("admin-grade-selector").value;
+  const classes = document.getElementById("admin-class-selector");
+  classes.replaceChildren(new Option("전체 반", "all"));
+  classes.disabled = grade === "all";
+  for (let i = 1; i <= (GRADE_CLASS_LIMITS[grade] || 0); i++) classes.add(new Option(i + "반", i));
 }
 
 // 4. Calculate and Render Real-time KPI Dashboards
@@ -6354,7 +6333,10 @@ function renderAdminKPIs() {
   
   // Update numbers
   if (totalEl) totalEl.textContent = adminAllSubmissions.length;
-  if (studentsEl) studentsEl.textContent = deduped.length;
+  const students = new Map(deduped.map(entry => [
+    entry.studentUsername || [entry.studentGrade, entry.studentClass, entry.studentNumber, entry.studentName].join("_"), entry
+  ]));
+  if (studentsEl) studentsEl.textContent = students.size;
   
   let starredCount = 0;
   deduped.forEach(entry => {
@@ -6375,11 +6357,10 @@ function renderAdminKPIs() {
 
   // Grade participation gauges
   if (metricsContainer) {
-    const grades = [3, 4, 5, 6];
-    let gradeCounts = { 3: 0, 4: 0, 5: 0, 6: 0 };
+    const grades = Object.keys(GRADE_CLASS_LIMITS).map(Number);
+    const gradeCounts = Object.fromEntries(grades.map(g => [g,0]));
     
-    // Count per grade (based on unique students)
-    deduped.forEach(entry => {
+    students.forEach(entry => {
       const g = parseInt(entry.studentGrade, 10);
       if (grades.includes(g)) {
         gradeCounts[g]++;
@@ -6393,15 +6374,15 @@ function renderAdminKPIs() {
       const count = gradeCounts[g];
       const pct = Math.round((count / maxCount) * 100);
       html += `
-        <div class="admin-grade-bar-item" onclick="selectAdminGradeFilter(${g})" style="cursor: pointer;">
+        <button type="button" class="admin-grade-bar-item" onclick="selectAdminGradeFilter(${g})">
           <div class="admin-grade-bar-label">
             <span>${g}학년</span>
-            <span>${count}명 (${pct}%)</span>
+            <span>${count}명</span>
           </div>
           <div class="admin-grade-bar-track">
             <div class="admin-grade-bar-fill" style="width: ${pct}%;"></div>
           </div>
-        </div>
+        </button>
       `;
     });
     metricsContainer.innerHTML = html;
@@ -6410,83 +6391,25 @@ function renderAdminKPIs() {
 
 
 
-// Toggle Accordion for Admin Filter Bar (Grade/Class Selector)
-window.toggleAdminFilterAccordion = function() {
-  const accordion = document.getElementById("admin-detail-filters-accordion");
-  const btn = document.getElementById("admin-filter-accordion-btn");
-  if (!accordion || !btn) return;
-
-  const isCollapsed = accordion.classList.toggle("collapsed");
-  btn.textContent = isCollapsed ? "🔍 상세필터 🔽" : "🔍 상세필터 🔼";
-  btn.classList.toggle("active", !isCollapsed);
-};
-
-// Sidebar grade metrics selection handler (Syncs with filters accordion)
 window.selectAdminGradeFilter = function(grade) {
-  const accordion = document.getElementById("admin-detail-filters-accordion");
-  const accordionBtn = document.getElementById("admin-filter-accordion-btn");
-  if (accordion) {
-    accordion.classList.remove("collapsed");
-  }
-  if (accordionBtn) {
-    accordionBtn.classList.add("active");
-    accordionBtn.textContent = "🔍 상세필터 🔼";
-  }
-
-  const gradeSelector = document.getElementById("admin-grade-selector");
-  if (gradeSelector) {
-    gradeSelector.querySelectorAll(".admin-capsule").forEach(c => {
-      if (c.dataset.grade === String(grade)) {
-        c.classList.add("active");
-      } else {
-        c.classList.remove("active");
-      }
-    });
-  }
-
-  adminCurrentGradeFilter = String(grade);
-  adminCurrentClassOnlyFilter = "all";
-
-  renderAdminClassSelector();
-  
-  if (adminCurrentViewMode === "gallery") {
-    renderAdminSubmissionsGallery();
-  } else {
-    renderAdminSubmissionsTable();
-  }
-  
-  showToast(`${grade}학년 필터가 적용되었습니다.`, "info");
-};
-
-// 4-3. View Mode Switcher (Table vs Gallery)
-let adminCurrentViewMode = "gallery";
-let adminGalleryCurrentLimit = 24;
-window.setAdminViewMode = function(mode) {
-  adminCurrentViewMode = mode;
-  const tableView = document.getElementById("admin-table-view-wrapper");
-  const galleryView = document.getElementById("admin-gallery-view-wrapper");
-  const btnTable = document.getElementById("btn-view-table");
-  const btnGallery = document.getElementById("btn-view-gallery");
-
-  if (mode === "table") {
-    if (tableView) tableView.style.display = "block";
-    if (galleryView) galleryView.style.display = "none";
-    if (btnTable) btnTable.classList.add("active");
-    if (btnGallery) btnGallery.classList.remove("active");
-    // 표 뷰는 아직 미구현이라 (renderAdminSubmissionsTable는 지금 hidden 처리된
-    // 갤러리 컨테이너에만 렌더링함) 여기서 호출해도 의미가 없어 생략합니다.
-    // index.html의 정적 "표 뷰는 준비 중입니다" 안내만 그대로 보여줍니다.
-  } else {
-    if (tableView) tableView.style.display = "none";
-    if (galleryView) galleryView.style.display = "block";
-    if (btnTable) btnTable.classList.remove("active");
-    if (btnGallery) btnGallery.classList.add("active");
-    renderAdminSubmissionsGallery();
-  }
+  const selector = document.getElementById("admin-grade-selector");
+  selector.value = String(grade);
+  selector.dispatchEvent(new Event("input", { bubbles: true }));
+  selector.focus();
 };
 
 // 5. Fetch All Submissions (Bulk & Fallback Hybrid Acceleration)
+let adminFetchId = 0;
 async function fetchAndRenderAdminData() {
+  if (adminCurrentTabMode === "year") return openYearPanel();
+  const requestId = ++adminFetchId;
+  const year = adminYear;
+  if (schoolYear > 2026) {
+    document.querySelector("#admin-year-label span").textContent = year === schoolYear ? "현재 학년도" : "이전 작품 · 조회 전용";
+    document.getElementById("admin-drawer").classList.toggle("archive-year",year !== schoolYear);
+    adminAllSubmissions = [];
+    renderAdminKPIs();
+  }
   if (typeof adminCurrentTabMode !== "undefined" && adminCurrentTabMode === "zepquiz") {
     fetchZepQuizDataAndRender();
     return;
@@ -6511,7 +6434,7 @@ async function fetchAndRenderAdminData() {
     return;
   }
 
-  const activeContestIds = ["keyring", "cuttoon", "library", "transcription", "pixelart", "sound_album"];
+  const activeContestIds = CONTESTS_DATA.filter(c => !c.id.startsWith("zepquiz_")).map(c => c.id);
   
   try {
     let isBulkSuccess = false;
@@ -6519,10 +6442,11 @@ async function fetchAndRenderAdminData() {
     // Step 1: 선제적 1회 일괄 조회 (Bulk Fetch) 시도
     try {
       console.log("[Bulk Fetch] Requesting all contest data...");
-      const result = await callBackend({ action: "getAllSubmissions", contestId: "all", adminToken: getAdminToken() });
+      const result = await callBackend({ action: "getAllSubmissions", contestId: "all", year, adminToken: getAdminToken() });
+      if (requestId !== adminFetchId) return;
       if (result.status === "success" && Array.isArray(result.data)) {
         // ZepQuiz 관련 데이터 배제 필터링 적용
-        adminAllSubmissions = result.data.filter(entry => entry && entry.contestId && !entry.contestId.startsWith("zepquiz"));
+        adminAllSubmissions = result.data.filter(entry => entry && activeContestIds.includes(entry.contestId));
         isBulkSuccess = true;
         console.log(`[Bulk Fetch] Successfully loaded ${adminAllSubmissions.length} entries (filtered zepquiz).`);
       }
@@ -6535,7 +6459,7 @@ async function fetchAndRenderAdminData() {
       console.log("[Fallback] Requesting parallel individual queries for 6 contests...");
       const fetchPromises = activeContestIds.map(async (cId) => {
         try {
-          const result = await callBackend({ action: "getAllSubmissions", contestId: cId, adminToken: getAdminToken() });
+          const result = await callBackend({ action: "getAllSubmissions", contestId: cId, year, adminToken: getAdminToken() });
           if (result.status === "success" && Array.isArray(result.data)) {
             return result.data.map(d => ({ ...d, contestId: cId }));
           }
@@ -6546,8 +6470,9 @@ async function fetchAndRenderAdminData() {
       });
 
       const results = await Promise.all(fetchPromises);
+      if (requestId !== adminFetchId) return;
       // Fallback 데이터에서도 ZepQuiz 데이터가 섞이지 않도록 2중 필터링 적용
-      adminAllSubmissions = results.flat().filter(entry => entry && entry.contestId && !entry.contestId.startsWith("zepquiz"));
+      adminAllSubmissions = results.flat().filter(entry => entry && activeContestIds.includes(entry.contestId));
     }
     
     adminAllSubmissions.forEach(entry => {
@@ -6558,16 +6483,8 @@ async function fetchAndRenderAdminData() {
       }
     });
 
-    showToast(isBulkSuccess ? "원격 동기화 가속 완료 (1회 일괄 조회 성공)!" : "원격 동기화 완료 (구버전 호환 우회 적용)", "success");
-    
     renderAdminKPIs();
-    
-    // 현재 스위처 뷰 모드에 따라 렌더링 분기
-    if (adminCurrentViewMode === "gallery") {
-      renderAdminSubmissionsGallery();
-    } else {
-      renderAdminSubmissionsTable();
-    }
+    renderAdminSubmissionsGallery();
   } catch (globalErr) {
     console.error("Global admin fetch error:", globalErr);
     showToast("네트워크 연결이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.", "error");
@@ -6576,11 +6493,7 @@ async function fetchAndRenderAdminData() {
     adminAllSubmissions = [];
     renderAdminKPIs();
     
-    if (adminCurrentViewMode === "gallery") {
-      renderAdminSubmissionsGallery();
-    } else {
-      renderAdminSubmissionsTable();
-    }
+    renderAdminSubmissionsGallery();
   }
 }
 
@@ -6606,49 +6519,31 @@ function deduplicateSubmissions(submissions) {
 
 
 
-// 8-3. Render Data Gallery
+// 화면과 CSV에 같은 조건을 적용합니다. 페이지 제한은 화면에만 둡니다.
+function filteredAdminSubmissions() {
+  const contest = document.getElementById("admin-contest-filters").value;
+  const grade = document.getElementById("admin-grade-selector").value;
+  const classNum = document.getElementById("admin-class-selector").value;
+  const star = document.getElementById("admin-star-filters").value;
+  const prize = document.getElementById("admin-prize-filters").value;
+  const query = document.getElementById("admin-search-input").value.trim().toLowerCase();
+  return deduplicateSubmissions(adminAllSubmissions).filter(entry => {
+    const data = entry.data || {};
+    if (contest !== "all" && entry.contestId !== contest) return false;
+    if (grade !== "all" && Number(entry.studentGrade) !== Number(grade)) return false;
+    if (classNum !== "all" && Number(entry.studentClass) !== Number(classNum)) return false;
+    if (star === "starred" && data.isStarred !== true) return false;
+    if (prize !== "all" && (prize === "delivered") !== (data.prizeStatus === "delivered")) return false;
+    return !query || [entry.studentName, entry.studentUsername, data.text, data.description,
+      data["book-title"], data["book-author"], data["book-text"], data["book-review"], data.comment, data.title].some(value => String(value ?? "").toLowerCase().includes(query));
+  });
+}
+
 function renderAdminSubmissionsGallery() {
   const container = document.getElementById("admin-gallery-list");
-  if (!container) return;
-
-  // Filter logic (same as Table View)
-  let filtered = deduplicateSubmissions(adminAllSubmissions);
-
-  // Contest filter
-  if (adminCurrentContestFilter !== "all") {
-    filtered = filtered.filter(entry => entry.contestId === adminCurrentContestFilter);
-  }
-
-  // Two-Tier Class/Grade filter
-  if (adminCurrentGradeFilter !== "all") {
-    filtered = filtered.filter(entry => parseInt(entry.studentGrade, 10) === parseInt(adminCurrentGradeFilter, 10));
-    if (adminCurrentClassOnlyFilter !== "all") {
-      filtered = filtered.filter(entry => parseInt(entry.studentClass, 10) === parseInt(adminCurrentClassOnlyFilter, 10));
-    }
-  }
-
-  // Search filter
-  if (adminSearchQuery !== "") {
-    filtered = filtered.filter(entry => {
-      const name = entry.studentName ? entry.studentName.toLowerCase() : "";
-      const username = entry.studentUsername ? entry.studentUsername.toLowerCase() : "";
-      const textVal = (entry.data && entry.data.text) ? entry.data.text.toLowerCase() : "";
-      const descVal = (entry.data && entry.data.description) ? entry.data.description.toLowerCase() : "";
-      return name.includes(adminSearchQuery) || username.includes(adminSearchQuery) || textVal.includes(adminSearchQuery) || descVal.includes(adminSearchQuery);
-    });
-  }
-
-  // Star filter
-  if (adminStarFilter === "starred") {
-    filtered = filtered.filter(entry => entry.data && entry.data.isStarred === true);
-  }
-
-  // Prize filter
-  if (adminPrizeFilter === "waiting") {
-    filtered = filtered.filter(entry => !entry.data || entry.data.prizeStatus !== "delivered");
-  } else if (adminPrizeFilter === "delivered") {
-    filtered = filtered.filter(entry => entry.data && entry.data.prizeStatus === "delivered");
-  }
+  let filtered = filteredAdminSubmissions();
+  document.getElementById("admin-results-count").textContent = `검색 결과 ${filtered.length}건`;
+  document.getElementById("admin-export-csv-btn").disabled = !filtered.length;
 
   if (filtered.length === 0) {
     container.innerHTML = `
@@ -6666,100 +6561,46 @@ function renderAdminSubmissionsGallery() {
   const totalCount = filtered.length;
   filtered = filtered.slice(0, adminGalleryCurrentLimit);
 
-  const contestEmojis = { keyring: "🔑", cuttoon: "📰", library: "📚", transcription: "✍️", pixelart: "🎮", sound_album: "🎵" };
-  const contestColors = {
-    keyring: "#3b82f6",
-    cuttoon: "#10b981",
-    library: "#8b5cf6",
-    transcription: "#f59e0b",
-    pixelart: "#ec4899",
-    sound_album: "#a855f7"
-  };
-
-  let html = "";
-  filtered.forEach(entry => {
-    const isStarred = entry.data && entry.data.isStarred === true;
-    const color = contestColors[entry.contestId] || (entry.contestId && entry.contestId.startsWith("zepquiz") ? "#f59e0b" : "#ffffff");
-    const emoji = contestEmojis[entry.contestId] || (entry.contestId && entry.contestId.startsWith("zepquiz") ? "🍪" : "🎨");
-    
-    // Resolve Image URL & Convert Google Drive Links (Fix broken alt image issue)
-    let imageUrl = entry.data && entry.data.image ? entry.data.image : "";
-    if (imageUrl && imageUrl.includes("drive.google.com")) {
-      imageUrl = getGoogleDriveDirectLink(imageUrl);
-    }
-
-    // Media preview resolver
-    let thumbHtml = "";
-    let isImage = false;
-    if (imageUrl) {
-      thumbHtml = `<img class="admin-gallery-thumb" src="${imageUrl}" alt="${entry.studentName} 작품" loading="lazy">`;
-      isImage = true;
-    } else if (entry.data && entry.data.text) {
-      thumbHtml = `<div class="admin-gallery-text-placeholder">"${entry.data.text}"</div>`;
-    } else if (entry.contestId === "sound_album") {
-      thumbHtml = `
-        <div class="admin-gallery-audio-placeholder">
-          <span class="admin-gallery-audio-icon">🎵</span>
-          <span style="font-size:0.65rem; color: #a855f7; font-weight:800;">오디오 앨범 출품작</span>
-        </div>
-      `;
-    } else {
-      thumbHtml = `
-        <div class="admin-gallery-audio-placeholder" style="color: #606066;">
-          <span style="font-size:1.5rem;">🎨</span>
-          <span style="font-size:0.65rem;">미디어 없음</span>
-        </div>
-      `;
-    }
-
-    const titleText = (entry.data && entry.data.title) ? entry.data.title : "";
-    const displayDesc = titleText || (entry.data && entry.data.text ? entry.data.text : (entry.data && entry.data.description ? entry.data.description : ""));
-    const isPrizeDelivered = entry.data && entry.data.prizeStatus === "delivered";
-
-    html += `
-      <div class="admin-gallery-card ${isStarred ? 'starred' : ''}" data-id="${entry.id}">
-        <div class="admin-gallery-thumb-wrapper" 
-             ${isImage ? `onclick="openImageModal('${imageUrl}')" style="cursor: zoom-in;"` : 'style="cursor: default;"'}>
-          ${thumbHtml}
-        </div>
+  container.innerHTML = filtered.map(entry => {
+    const { data = {} } = entry;
+    const isPrizeDelivered = data.prizeStatus === "delivered";
+    const title = CONTESTS_DATA.find(c => c.id === entry.contestId)?.title || entry.contestTitle;
+    const image = typeof data.image === "string" && data.image.includes("drive.google.com") ? getGoogleDriveDirectLink(data.image) : data.image;
+    const description = data["book-title"] || data.title || data.text || data.description || "";
+    const student = [entry.studentGrade && entry.studentGrade + "학년", entry.studentClass && entry.studentClass + "반",
+      entry.studentNumber && entry.studentNumber + "번"].filter(Boolean).join(" ");
+    const time = parseSubmissionTime(entry.timestamp);
+    const date = time ? new Date(time).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" }) : "";
+    return `
+      <article class="admin-gallery-card ${data.isStarred ? 'starred' : ''}" data-id="${escapeHtml(entry.id)}">
+        <button type="button" class="admin-gallery-thumb-wrapper" data-action="view" aria-label="${escapeHtml(entry.studentName)} 작품 보기">
+          ${image ? `<img class="admin-gallery-thumb" src="${escapeHtml(image)}" alt="" loading="lazy">`
+            : data.audio ? contestArt("sound_album")
+            : `<span class="admin-gallery-text-placeholder">${escapeHtml(description || "작품 보기")}</span>`}
+        </button>
         <div class="admin-gallery-info">
           <div class="admin-gallery-meta-top">
-            <span class="admin-gallery-contest-badge" style="border-left: 3px solid ${color};">
-              ${emoji} ${entry.contestTitle || entry.contestId}
-            </span>
-            <span class="admin-gallery-date">${entry.timestamp ? entry.timestamp.substring(5, 16) : ''}</span>
+            <span class="admin-gallery-contest-badge">${escapeHtml(title)}</span>
+            <span class="admin-gallery-date">${date}</span>
           </div>
-          <div class="admin-gallery-student">
-            ${entry.studentName}
-            <span>${entry.studentGrade}학년 ${entry.studentClass}반 ${entry.studentNumber}번</span>
-          </div>
-          
-          ${displayDesc ? `<p style="margin:4px 0 0 0; font-size:0.68rem; color: var(--text-secondary); display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical; overflow:hidden; line-height:1.4;">${displayDesc}</p>` : ''}
-          
+          <div class="admin-gallery-student">${escapeHtml(entry.studentName)} <span>${escapeHtml(student)}</span></div>
+          ${description ? `<p>${escapeHtml(description)}</p>` : ""}
           <div class="admin-gallery-actions">
-            <!-- 사은품 지급 토글 -->
-            <button class="action-btn prize-btn ${isPrizeDelivered ? 'active' : ''}" onclick="toggleAdminPrize('${entry.id}')" title="사은품 지급 토글" style="background: none; border: none; opacity: ${isPrizeDelivered ? '1' : '0.35'}; filter: ${isPrizeDelivered ? 'none' : 'grayscale(100%)'}; cursor: pointer; padding: 4px; font-size: 0.95rem; transition: all 0.2s ease; margin-right: 6px;">
-              🎁
-            </button>
-            <!-- 별표 후보 등록 -->
-            <button class="action-btn star-btn" onclick="toggleAdminStar('${entry.id}')" title="심사 후보 지정/해제" style="background: none; border: none; color: ${isStarred ? '#fbbf24' : '#606066'}; cursor: pointer; padding: 4px; font-size: 0.95rem;">
-              ${isStarred ? '★' : '☆'}
-            </button>
-            <!-- 개별 평가 버튼 -->
-            <button class="admin-btn-action" onclick="openAdminEvalModal('${entry.id}')" title="상세 평가" style="padding: 3px 6px; font-size: 0.65rem; border-radius: 4px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: white; cursor: pointer;">
-              🔍 보기
-            </button>
-            <!-- 삭제 버튼 -->
-            <button class="admin-btn-action" onclick="deleteSubmissionByAdmin('${entry.id}')" title="삭제" style="padding: 3px 6px; font-size: 0.65rem; border-radius: 4px; background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.2); color: #f43f5e; cursor: pointer;">
-              🗑️
-            </button>
+            <button type="button" data-action="star" aria-pressed="${!!data.isStarred}">${data.isStarred ? "★" : "☆"} 후보</button>
+            <button type="button" data-action="prize" aria-pressed="${isPrizeDelivered}">${isPrizeDelivered ? "지급 완료" : "사은품 지급"}</button>
+            <button type="button" data-action="delete">삭제</button>
           </div>
         </div>
-      </div>
-    `;
-  });
-
-  container.innerHTML = html;
+      </article>`;
+  }).join("");
+  container.onclick = event => {
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    if (adminYear !== schoolYear && button.dataset.action !== "view") return;
+    const id = button.closest("article").dataset.id;
+    const actions = { view: openAdminEvalModal, star: toggleAdminStar, prize: toggleAdminPrize, delete: deleteSubmissionByAdmin };
+    actions[button.dataset.action](id);
+  };
 
   // 더보기 버튼 제어
   const wrapper = document.getElementById("admin-gallery-view-wrapper");
@@ -6775,7 +6616,7 @@ function renderAdminSubmissionsGallery() {
       moreBtnWrapper.style.padding = "20px 0";
       moreBtnWrapper.innerHTML = `
         <button class="btn btn-secondary" onclick="loadMoreAdminGallery()" style="display: flex; align-items: center; gap: 6px; font-weight: 800; cursor: pointer; padding: 8px 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: white;">
-          더보기 ➕ (${filtered.length} / ${totalCount}개 노출 중)
+          더 보기 (${filtered.length} / ${totalCount}건)
         </button>
       `;
       wrapper.appendChild(moreBtnWrapper);
@@ -6789,12 +6630,36 @@ window.loadMoreAdminGallery = function() {
   renderAdminSubmissionsGallery();
 };
 
-// 상세 평가 모달: 아직 구현되지 않은 기능이라, 다른 미구현 기능들("표 뷰", 미등록 젭퀴즈 링크)과
-// 동일하게 "준비 중" 안내로 처리합니다. (이전에는 함수 자체가 없어 버튼을 눌러도 아무 반응이
-// 없고 콘솔에 에러만 남았습니다.)
-window.openAdminEvalModal = function(submissionId) {
-  showToast("상세 평가 기능은 아직 준비 중입니다.", "info");
-};
+function openAdminEvalModal(id) {
+  const entry = adminAllSubmissions.find(item => item.id === id);
+  if (!entry) return;
+  const { data = {} } = entry;
+  const dialog = document.createElement("dialog");
+  dialog.className = "work-preview dark-theme";
+  dialog.setAttribute("aria-labelledby", "preview-title");
+  dialog.innerHTML = `<form method="dialog"><button class="btn btn-secondary">닫기</button></form>
+    <h2 id="preview-title">${escapeHtml(entry.studentName)} · ${escapeHtml(entry.contestTitle || CONTESTS_DATA.find(c => c.id === entry.contestId)?.title)}</h2>`;
+  if (data.image || data.audio) {
+    const media = document.createElement(data.audio ? "audio" : "img");
+    if (data.audio) {
+      media.controls = true;
+      media.src = data.audio;
+    } else {
+      media.alt = "제출 작품";
+      media.src = String(data.image).includes("drive.google.com") ? getGoogleDriveFullLink(data.image) : data.image;
+    }
+    dialog.append(media);
+  }
+  for (const value of [data.title, data["book-title"], data["book-author"], data["book-text"], data.text, data["book-review"], data.comment, data.description]) {
+    if (!value) continue;
+    const p = document.createElement("p");
+    p.textContent = value;
+    dialog.append(p);
+  }
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.showModal();
+}
 
 // 9. Toggle Star Marking
 window.toggleAdminStar = async function(submissionId) {
@@ -6832,11 +6697,7 @@ window.toggleAdminStar = async function(submissionId) {
   }
 
   renderAdminKPIs(); // Refresh sidebar count
-  if (adminCurrentViewMode === "gallery") {
-    renderAdminSubmissionsGallery();
-  } else {
-    renderAdminSubmissionsTable();
-  }
+  renderAdminSubmissionsGallery();
 };
 
 // 9-2. Toggle Prize Delivered Marking
@@ -6875,51 +6736,13 @@ window.toggleAdminPrize = async function(submissionId) {
     return;
   }
 
-  const cardEl = document.querySelector(`.admin-gallery-card[data-id="${submissionId}"]`);
-  if (cardEl) {
-    const btn = cardEl.querySelector(".prize-btn");
-    if (btn) {
-      btn.classList.add("active");
-      setTimeout(() => btn.classList.remove("active"), 500);
-    }
-  }
   renderAdminKPIs();
   renderAdminSubmissionsGallery();
 };
 
-// 10. Render Submissions (Redirect function to maintain API compatibility)
-function renderAdminSubmissionsTable() {
-  renderAdminSubmissionsGallery();
-}
-
-// 11. Export to CSV (Deduplicated, correct URLs, Base64 filter protection, 7 Columns)
 function exportSubmissionsToCSV() {
-  let filtered = deduplicateSubmissions(adminAllSubmissions);
-
-  // Contest filter
-  if (adminCurrentContestFilter !== "all") {
-    filtered = filtered.filter(entry => entry.contestId === adminCurrentContestFilter);
-  }
-
-  // Two-Tier Grade filter
-  if (adminCurrentGradeFilter !== "all") {
-    filtered = filtered.filter(entry => parseInt(entry.studentGrade, 10) === parseInt(adminCurrentGradeFilter, 10));
-    if (adminCurrentClassOnlyFilter !== "all") {
-      filtered = filtered.filter(entry => parseInt(entry.studentClass, 10) === parseInt(adminCurrentClassOnlyFilter, 10));
-    }
-  }
-
-  // Star filter
-  if (adminStarFilter === "starred") {
-    filtered = filtered.filter(entry => entry.data && entry.data.isStarred === true);
-  }
-
-  // Prize filter
-  if (adminPrizeFilter === "waiting") {
-    filtered = filtered.filter(entry => !entry.data || entry.data.prizeStatus !== "delivered");
-  } else if (adminPrizeFilter === "delivered") {
-    filtered = filtered.filter(entry => entry.data && entry.data.prizeStatus === "delivered");
-  }
+  const filtered = filteredAdminSubmissions();
+  const adminCurrentContestFilter = document.getElementById("admin-contest-filters").value;
 
   if (filtered.length === 0) {
     showToast("조건에 맞는 심사 데이터가 없습니다.", "error");
@@ -6927,7 +6750,7 @@ function exportSubmissionsToCSV() {
   }
 
   let csvContent = "";
-  const headers = ["학년", "반", "번호", "이름", "공모전명", "작품URL", "상세내용/감상글", "사은품 지급"];
+  const headers = ["학년도", "학년", "반", "번호", "이름", "공모전명", "작품URL", "상세내용/감상글", "사은품 지급"];
   csvContent += headers.map(h => `"${h}"`).join(",") + "\n";
 
   filtered.forEach(entry => {
@@ -6946,7 +6769,7 @@ function exportSubmissionsToCSV() {
       
       // Map texts
       if (entry.contestId === "library") {
-        descriptionText = entry.data ? `[도서명: ${entry.data["book-title"] || ""}] ${entry.data["comment"] || ""}` : "";
+        descriptionText = entry.data ? `[도서명: ${entry.data["book-title"] || ""}] ${entry.data["book-text"] || entry.data.comment || entry.data["book-review"] || ""}` : "";
       } else if (entry.data && entry.data.text) {
         descriptionText = entry.data.text;
       }
@@ -6964,6 +6787,7 @@ function exportSubmissionsToCSV() {
 
     const isPrizeDelivered = entry.data && entry.data.prizeStatus === "delivered";
     const row = [
+      adminYear,
       entry.studentGrade || "",
       entry.studentClass || "",
       entry.studentNumber || "",
@@ -6980,7 +6804,7 @@ function exportSubmissionsToCSV() {
   const bom = "\ufeff";
   const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
   const link = document.createElement("a");
-  const filename = `소로초_공모전_심사자료_${adminCurrentContestFilter}_${new Date().toLocaleDateString("ko-KR").replace(/\s/g, "")}.csv`;
+  const filename = `소로초_${adminYear}_공모전_심사자료_${adminCurrentContestFilter}_${new Date().toLocaleDateString("ko-KR").replace(/\s/g, "")}.csv`;
   
   link.href = URL.createObjectURL(blob);
   link.download = filename;
@@ -6989,7 +6813,7 @@ function exportSubmissionsToCSV() {
   link.click();
   document.body.removeChild(link);
 
-  showToast(`${filtered.length}건의 고품격 심사 데이터가 내보내기 되었습니다!`, "success");
+  showToast(`${filtered.length}건을 CSV로 저장했어요.`, "success");
 }
 
 // 12. Download original file
@@ -7048,7 +6872,7 @@ window.deleteSubmissionByAdmin = async function(id, contestId) {
 
 
       renderAdminKPIs(); // Refresh stats
-      renderAdminSubmissionsTable();
+      renderAdminSubmissionsGallery();
       showToast("출품작이 영구 삭제되었습니다.", "success");
 
     } catch (err) {
@@ -7088,6 +6912,7 @@ function renderAdminContestLocks() {
         <span class="lock-state">${isOpen ? "접수중" : "마감"}</span>
         <span class="lock-name">${escapeHtml(contest.title)}</span>
       </button>
+      ${schoolYear > 2026 ? `<label class="grade-rule">참가 학년 <select id="min-${contest.id}" ${isOpen?"disabled":""}>${[1,2,3,4,5,6].map(g=>`<option value="${g}" ${(contestGrades[contest.id] || 3)===g?"selected":""}>${g}학년 이상</option>`).join("")}</select></label>` : ""}
     `;
   }).join("");
 }
@@ -7173,6 +6998,7 @@ window.toggleContestLock = async function (contestId) {
   const contest = CONTESTS_DATA.find(c => c.id === contestId);
   const contestName = contest ? contest.title : contestId;
   const currentlyOpen = contestLocks[contestId] === false;
+  const minGrade = Number(document.getElementById("min-" + contestId)?.value) || 3;
   const nextLocked = currentlyOpen; // 열려 있었다면 잠그고, 잠겨 있었다면 엽니다.
 
   const confirmMsg = nextLocked
@@ -7187,12 +7013,13 @@ window.toggleContestLock = async function (contestId) {
     const result = await callBackend({
         action: "updateContestLock",
         contestId: contestId,
-        isLocked: nextLocked,
+        isLocked: nextLocked, minGrade,
         adminToken: getAdminToken()
       });
 
     if (result.status === "success") {
       contestLocks[contestId] = nextLocked;
+      contestGrades[contestId] = minGrade;
       renderAdminContestLocks();
       renderContestGrid(); // 학생 화면의 카드 상태도 즉시 반영
       showToast(
@@ -7213,6 +7040,13 @@ window.toggleContestLock = async function (contestId) {
 // 듀얼 모드 탭 전환 함수
 window.setAdminTabMode = function(mode) {
   adminCurrentTabMode = mode;
+  const inYear = mode === "year";
+  document.getElementById("admin-year-area").hidden = !inYear;
+  if (!inYear) clearYearPanel();
+  document.getElementById("admin-drawer").classList.toggle("archive-year",mode === "contest" && adminYear !== schoolYear);
+  document.getElementById("admin-summary").hidden = inYear;
+  document.getElementById("btn-tab-year").classList.toggle("active",inYear);
+  if (inYear) return openYearPanel();
   
   const tabContest = document.getElementById("btn-tab-contest");
   const tabZepQuiz = document.getElementById("btn-tab-zepquiz");
@@ -7240,7 +7074,7 @@ window.setAdminTabMode = function(mode) {
       tabZepQuiz.style.color = "#808088";
     }
     
-    if (kpiContest) kpiContest.style.display = "block";
+    if (kpiContest) kpiContest.style.display = "grid";
     if (kpiZepQuiz) kpiZepQuiz.style.display = "none";
     
     if (metricsContest) metricsContest.style.display = "block";
@@ -7249,8 +7083,8 @@ window.setAdminTabMode = function(mode) {
     if (mainContest) mainContest.style.display = "block";
     if (mainZepQuiz) mainZepQuiz.style.display = "none";
     
-    if (mainTitle) mainTitle.textContent = "공모전 데이터 센터";
-    if (mainSubtitle) mainSubtitle.textContent = "제출 작품 및 심사 자료 통합 관리";
+    if (mainTitle) mainTitle.textContent = "제출 작품 관리";
+    if (mainSubtitle) mainSubtitle.textContent = "조건에 맞는 작품을 찾아 심사하거나 CSV로 저장하세요.";
     
     // 테마 속성 해제
     document.body.removeAttribute("data-admin-mode");
@@ -7259,11 +7093,7 @@ window.setAdminTabMode = function(mode) {
     renderAdminKPIs();
     renderAdminContestLocks();
     renderPasswordResetRequests();
-    if (adminCurrentViewMode === "gallery") {
-      renderAdminSubmissionsGallery();
-    } else {
-      renderAdminSubmissionsTable();
-    }
+    renderAdminSubmissionsGallery();
   } else {
     if (tabContest) {
       tabContest.classList.remove("active");
@@ -7275,7 +7105,7 @@ window.setAdminTabMode = function(mode) {
     }
     
     if (kpiContest) kpiContest.style.display = "none";
-    if (kpiZepQuiz) kpiZepQuiz.style.display = "block";
+    if (kpiZepQuiz) kpiZepQuiz.style.display = "grid";
     
     if (metricsContest) metricsContest.style.display = "none";
     if (metricsZepQuiz) metricsZepQuiz.style.display = "block";
@@ -7650,7 +7480,7 @@ window.openZepDrilldown = function(grade, classNum) {
                     ${!completed ? 'disabled' : ''}>
               📄 제출 자료 삭제
             </button>
-            <button class="zep-dropdown-item danger" 
+            <button class="zep-dropdown-item danger" ${schoolYear > 2026 ? "hidden" : ""}
                     onclick="event.stopPropagation(); deleteZepUserByAdmin('${student.username}', '${student.name}', '${grade}', '${classNum}')">
               👤 학생 계정 삭제
             </button>
