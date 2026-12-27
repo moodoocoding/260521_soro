@@ -43,6 +43,7 @@ function parseLine(line, n) {
 }
 
 const positive = s => /^[1-9]\d{0,2}$/.test(s);
+export const validStudentName = name => typeof name === "string" && /^[\p{L}\p{M}][\p{L}\p{M} .·-]{0,79}$/u.test(name);
 export function reviewRoster(students, csv, classes, year) {
   if (typeof csv !== "string" || !classes || grades.some(g =>
     !Number.isInteger(classes[g]) || classes[g] < 1 || classes[g] > 99)) {
@@ -75,11 +76,12 @@ export function reviewRoster(students, csv, classes, year) {
     const before = errors.length;
     if (!kinds.includes(kind)) { fail("구분을 확인하세요. " + kinds.join(" · ")); continue; }
     if (newName && (leaving.has(kind) || !prev)) fail("새 이름은 기존 재학생의 개명·오탈자 정정에만 씁니다.");
-    if (!leaving.has(kind) && !/^[\p{L}\p{M}][\p{L}\p{M} .·-]{0,79}$/u.test(name)) fail("이름과 특수문자를 확인하세요.");
-    if (["신입","전입","미가입"].includes(kind)) {
+    if (!leaving.has(kind) && !validStudentName(name)) fail("이름과 특수문자를 확인하세요.");
+    if (["신입","전입","미가입"].includes(kind) || (kind === "유급" && !code)) {
       if (code) fail("새로 등록할 학생의 코드는 비워 두세요.");
-      if (kind === "미가입") {
-        if (!/^[1-5]$/.test(g) || !positive(c) || !positive(num) || +ng !== +g + 1) fail("미가입 학생의 기존 소속과 진급 학년을 확인하세요.");
+      if (kind === "미가입" || kind === "유급") {
+        const step = kind === "미가입" ? 1 : 0;
+        if (!/^[1-6]$/.test(g) || !positive(c) || !positive(num) || +ng !== +g + step) fail("미가입 학생의 이전 소속과 새 학년을 확인하세요.");
         if (existing.has(oldSeat) || unregistered.has(oldSeat)) fail("이미 등록된 학생입니다.");
         unregistered.add(oldSeat);
       } else if (g || c || num) fail("신입·전입은 이전 소속을 비워 두세요.");

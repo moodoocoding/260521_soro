@@ -53,8 +53,16 @@ async function loadSchool() {
     window.location.reload();
     throw Error("학년도 변경");
   }
-  onSnapshot(yearRef, state => {
-    if (!state.metadata.fromCache && (state.data()?.year ?? firstYear) !== school.year) {
+  onSnapshot(yearRef, async state => {
+    if (state.metadata.fromCache) return;
+    const updated=state.data();
+    let expired=(updated?.year ?? firstYear) !== school.year;
+    const user=auth.currentUser;
+    if (!expired && user && updated?.retiredSeats?.length) {
+      const token=await user.getIdTokenResult().catch(()=>null);
+      expired=auth.currentUser===user && updated.retiredSeats.includes(token?.claims.seatVersion);
+    }
+    if (expired) {
       localStorage.removeItem("soro_current_user");
       signOut(auth).finally(() => window.location.reload());
     }

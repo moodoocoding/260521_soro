@@ -4229,3 +4229,56 @@ body[data-admin-mode="zepquiz"] .zepquiz-gauge-track {
   .year-actions { display:grid; grid-template-columns:minmax(0,1fr); }
   #admin-year-area .year-actions > * { width:100%; }
 }
+
+/* Student directory and local Excel import */
+.school-tabs, .school-files, .school-mapping, .sheet-picker, .student-filters {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;
+}
+.school-tabs { gap:8px; }
+.school-tabs .year-tab { padding-inline:6px; font-size:.93rem; }
+#admin-year-area .year-block:first-child { margin-top:0; }
+#admin-year-area :is(label, .school-source, .school-files, .school-heading, .school-files > *) { min-width:0; }
+.school-heading, .resolve-list label { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:10px; }
+.school-heading h2 { margin:0; }
+.school-heading a { color:#a4ebd8; font-weight:700; text-underline-offset:4px; }
+.school-heading + .school-heading { margin-top:9px; }
+.school-source, #student-detail, .resolve-list {
+  border-radius:12px; padding:16px; background:#1b1d28; border:1px solid #464b60; overflow-wrap:anywhere;
+}
+.school-files, #upload-legacy .year-upload { margin-top:16px; }
+.school-source:focus-within { border-color:#95ebd3; }
+.year-block h3 { font-size:1.04rem; font-weight:750; margin:0; }
+.school-source .year-upload span:last-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.school-source .year-upload { background:#242735; border:1px dashed #858ba1; }
+.school-source .year-upload:hover { background:#2d3141; border-color:#a4ebd8; }
+.sheet-picker { grid-template-columns:minmax(0,1fr) 92px; margin-top:12px; }
+#admin-year-area :is(.sheet-picker,.school-mapping,.student-filters) :is(select,input) { width:100%; display:block; margin-top:4px; }
+#admin-year-area :is(.sheet-picker,.school-mapping,.student-filters) label { font-size:.92rem; color:#d2d5e5; }
+#admin-year-area .school-hint { color:#b9bfd5; font-size:.91rem; margin:12px 0 0; }
+.school-source details { margin:7px 0 0; }
+.school-source details > label { display:block; padding:5px; }
+.school-source details input { accent-color:#95ebd3; }
+#admin-year-area .resolve-list label { border-top:1px solid #42475a; padding:9px 0; }
+#admin-year-area .resolve-list select { min-width:132px; }
+.student-filters { grid-template-columns:minmax(150px,2fr) repeat(3,minmax(100px,1fr)); margin:14px 0; }
+#student-history { white-space:pre-line; }
+#student-detail { margin:12px 0; scroll-margin:14px; }
+#admin-year-area .student-table { max-height:min(58vh,680px); margin-top:14px; }
+#admin-year-area .student-table button { min-height:38px; padding:6px 14px; }
+.student-table tbody tr:hover { background:#292c3b; }
+.student-table :is(td,th):last-child { text-align:right; }
+@media(max-width:1120px) {
+  .school-mapping { grid-template-columns: minmax(0,1fr); }
+}
+@media(max-width:1000px) {
+  .school-files { grid-template-columns: minmax(0,1fr); }
+  .school-mapping { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:650px) {
+  .student-filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .school-source { padding:12px; }
+  .student-table :is(th,td) { padding:8px 5px; font-size:.9rem; }
+  #admin-year-area .student-table button { padding:6px 9px; min-height:42px; }
+  .school-heading { gap:6px; }
+  #admin-year-area .resolve-list select { width:100%; }
+}

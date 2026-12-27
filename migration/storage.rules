@@ -30,8 +30,13 @@ service firebase.storage {
         return request.auth.token.grade >= state.get('minGrade',3) &&
           (key == 'zepquiz_active_round' ? contest == 'zepquiz_' + string(state.value) : state.value == false);
       }
+      function activeSeat() {
+        let state = firestore.get(/databases/(default)/documents/settings/activeSchoolYear).data;
+        return string(state.year) == y && request.auth.token.seatVersion is string &&
+          !(request.auth.token.seatVersion in state.get('retiredSeats', []));
+      }
       allow create, update: if request.auth != null && request.auth.uid == uid &&
-        string(request.auth.token.schoolYear) == y && string(activeYear()) == y && media() && open();
+        string(request.auth.token.schoolYear) == y && activeSeat() && media() && open();
     }
 
     // 경로: submissions/<공모전ID>/<학생uid>/<항목>.<확장자>

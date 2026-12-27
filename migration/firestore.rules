@@ -80,7 +80,8 @@ service cloud.firestore {
     }
     function student(y) {
       return isSignedIn() && current(y) && string(request.auth.token.schoolYear) == y &&
-        enrollment(y).active && enrollment(y).registered;
+        enrollment(y).active && enrollment(y).registered &&
+        request.auth.token.seatVersion == enrollment(y).seatVersion;
     }
     function accepting(y, contest) {
       let lock = contest == 'pixelart_draft' ? 'pixelart' : contest;

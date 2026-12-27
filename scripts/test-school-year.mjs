@@ -5,6 +5,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { schoolAction } from "../server/school-year.mjs";
 import { studentCode } from "../server/roster.mjs";
+import { reconcile } from "../school-import.mjs";
 import { resetStudentPassword } from "../server/reset-password.mjs";
 
 const projectId = "demo-soro";
@@ -31,7 +32,11 @@ const request = async (token,path,method="GET",body) => {
 };
 const upload = async (token,path) => {
   const url = "http://" + process.env.FIREBASE_STORAGE_EMULATOR_HOST + "/v0/b/demo-soro.appspot.com/o?name=" + encodeURIComponent(path);
-  return (await fetch(url,{method:"POST",headers:{Authorization:"Bearer " + token,"Content-Type":"image/png"},body:"test"})).status;
+  // Send file metadata as the Firebase client does. A raw media POST loses contentType in the emulator.
+  const body=["--soro","Content-Type: application/json","","{\"contentType\":\"image/png\"}",
+    "--soro","Content-Type: image/png","","test","--soro--",""].join("\r\n");
+  return (await fetch(url,{method:"POST",headers:{Authorization:"Bearer " + token,
+    "X-Goog-Upload-Protocol":"multipart","Content-Type":"multipart/related; boundary=soro"},body})).status;
 };
 const password = "testing123";
 try {
@@ -50,11 +55,17 @@ try {
   for(let i=1;i<=500;i++) batch.set(db.doc("users/legacy"+i), {name:"가상",grade:3,classNum:Math.ceil(i/25),number:(i-1)%25+1});
   await batch.commit();
   const exported = await run("roster");
+  await assert.rejects(run("manageStudent",{operation:"add"}), /학년도 전환 이후/);
   assert.equal(exported.students.length,502);
-  const csv = exported.csv.split("\r\n").map((line,i) => i && i<=500 ?
-    line.replace(/,"",""$/,","+Math.ceil(i/25)+","+((i-1)%25+1)) : line.replace(/,"5","",""$/,",5,2,7")).join("\r\n") +
-    "\r\n신입,,가상입학,,,,1,1,1";
-  const body = {csv,classes:{1:1,2:1,3:1,4:20,5:3,6:1}};
+  const promoting=exported.students.filter(p=>p.grade<6).map((p,i)=>({
+    source:"반배정표 "+(i+2)+"행",kind:"진급",grade:p.grade,classNum:p.classNum,number:p.number,name:p.name,
+    nextGrade:p.grade+1,nextRoom:p.grade===4?2:p.classNum,nextNumber:p.grade===4?7:p.number
+  }));
+  const converted=reconcile(exported.students,[...promoting,
+    {source:"신입생 2행",kind:"신입",name:"가상입학",nextGrade:1,nextRoom:1,nextNumber:1}]);
+  assert.equal(converted.pending,0);
+  assert.deepEqual(converted.errors,[]);
+  const body = {csv:converted.csv,classes:{2:1,3:1,6:1,...converted.classes,5:3}};
   const preview = await run("preview",body);
   assert.deepEqual(preview.errors.slice(0,3),[]);
   assert.equal((await db.doc("settings/activeSchoolYear").get()).exists,false);
@@ -93,6 +104,41 @@ try {
   assert.equal(await upload(id,path+"submissions/library/child/image.png"),200);
   assert.equal((await db.doc("submissions/library__child").get()).data().data.text,"2026");
   assert.equal(await request(id,path+"submissions/library__child"),200);
+  const history=await run("studentHistory",{year,code:studentCode("child")});
+  assert.deepEqual(history.history.map(p=>[p.year,p.seat,p.contests]),[[2027,"5-2-7",["library"]],[2026,"4-1-2",["library"]]]);
+  const newcomer={year,operation:"add",grade:2,classNum:1,number:33,name:"가상전입"};
+  await assert.rejects(schoolAction(services,{action:"manageStudent",...newcomer},"Bearer "+id),e=>e.status===403);
+  const added=await run("manageStudent",newcomer);
+  assert.equal((await db.doc("settings/activeSchoolYear").get()).data().maxNumber,33);
+  await assert.rejects(run("manageStudent",newcomer), /사용 중/);
+  const edit={...newcomer,...added,operation:"edit",expected:"2_1_33_가상전입",number:24};
+  await assert.rejects(run("manageStudent",{...edit,classNum:3}), /소속/);
+  await run("codes",{year,...added});
+  assert.equal((await run("manageStudent",edit)).code,added.code);
+  assert.equal((await db.collection(path+"codes").get()).size,0);
+  await assert.rejects(run("manageStudent",edit),e=>e.status===409);
+  await run("manageStudent",{year,...added,operation:"leave",expected:"2_1_24_가상전입"});
+  assert.equal((await run("roster",{year})).students.some(p=>p.code===added.code),false);
+  assert.equal((await db.collection(path+"studentChanges").get()).size,3);
+  const enrolled={year,operation:"add",grade:5,classNum:2,number:25,name:"가상검증"};
+  const who=await run("manageStudent",enrolled);
+  const invite=(await run("codes",{year,...who})).csv.match(/"(S[A-F0-9]{16})"/)[1];
+  const person={year,userKey:"5_2_25_가상검증",password};
+  const login=await run("signup",{...person,code:invite});
+  const original=(await signIn("signInWithCustomToken",login)).idToken;
+  const originalId=(await auth.verifyIdToken(original)).uid;
+  const mediaPath=path+"submissions/library/"+originalId+"/image.png";
+  assert.equal(await upload(original,mediaPath),200);
+  await run("manageStudent",{...enrolled,...who,operation:"edit",expected:person.userKey,number:26});
+  assert.equal(await upload(original,mediaPath),403);
+  await assert.rejects(run("login",person),e=>e.status===401);
+  person.userKey="5_2_26_가상검증";
+  const updated=(await signIn("signInWithCustomToken",await run("login",person))).idToken;
+  assert.equal((await auth.verifyIdToken(updated)).uid,originalId);
+  assert.equal(await upload(updated,mediaPath),200);
+  await run("manageStudent",{year,...who,operation:"leave",expected:person.userKey});
+  assert.equal(await upload(updated,mediaPath),403);
+  await assert.rejects(run("login",person),e=>e.status===401);
   const getCode = res => res.csv.match(/"(S[A-F0-9]{16})"/)[1];
   const code = getCode(await run("codes",{year,group:"1-1"}));
   const next = {year,userKey:"1_1_1_가상입학",password,code};

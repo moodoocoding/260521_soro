@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400;700&family=East+Sea+Dokdo&family=Nanum+Brush+Script&family=Nanum+Pen+Script&family=Gamja+Flower&family=Yeon+Sung&family=Song+Myung&family=Poor+Story&family=Gaegu&family=Kirang+Haerang&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=4.0.0">
+  <link rel="stylesheet" href="style.css?v=4.1.0">
 
   <!-- Firestore 백엔드. 이제 기본값이며, ?backend=sheets 로만 옛 백엔드를 씁니다.
        (app.js 의 BACKEND_MODE 와 판단 기준이 같아야 합니다) -->
@@ -40,7 +40,7 @@
         });
         var s = document.createElement("script");
         s.type = "module";
-        s.src = "firebase-backend.js?v=11";
+        s.src = "firebase-backend.js?v=12";
         // 모듈을 아예 못 받아온 경우에도 기다리는 쪽이 멈추지 않게 풀어 줍니다.
         s.onerror = function () { window.__soroFirebaseResolve && window.__soroFirebaseResolve(); };
         document.head.appendChild(s);
@@ -515,7 +515,10 @@
           </button>
         </div>
         
-        <button type="button" id="btn-tab-year" class="year-tab" hidden>학년도 전환 · 학생 관리</button>
+        <div class="school-tabs" id="school-tabs" hidden>
+          <button type="button" id="btn-tab-students" class="year-tab">학생 관리</button>
+          <button type="button" id="btn-tab-year" class="year-tab">학년도 전환</button>
+        </div>
         <details id="admin-summary" open>
           <summary>접수 설정과 참여 현황</summary>
         <!-- 비밀번호 초기화 요청 (Firestore 백엔드에서만 표시) -->
@@ -750,7 +753,7 @@
 
 
   <!-- Main JavaScript -->
-  <script src="app.js?v=4.0.0" defer></script>
-  <script src="school-ui.js?v=4.0.0" defer></script>
+  <script src="app.js?v=4.1.0" defer></script>
+  <script src="school-ui.js?v=4.1.0" defer></script>
 </body>
 </html>

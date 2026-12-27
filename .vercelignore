@@ -4,6 +4,10 @@
 node_modules/
 public/
 doc/backup/
+*.xls
+*.xlsm
+*.xlsx
+!asset/roster-template.xlsx
 tests/
 scripts/live-reset-smoke.mjs
 *service-account*.json

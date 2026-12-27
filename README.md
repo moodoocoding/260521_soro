@@ -33,7 +33,7 @@
 ### 3. 관리자 화면
 공모전·학년·반·후보작·사은품 상태와 검색어를 함께 적용합니다. 작품을 누르면 상세 내용을 볼 수 있습니다. CSV 저장은 현재 검색 결과 전체를 대상으로 합니다.
 
-**학년도 전환 · 학생 관리**에서 다음 학년도 반 배정표를 내려받고 검토·확정할 수 있습니다. 관리자 확정 전에는 현재 학년도가 유지됩니다. [학년도 전환 운영 안내](doc/2027-rollover.md)에 미가입자 등록, 일회용 코드 발급, 배포 순서와 검증 방법이 있습니다.
+**학생 관리**에서 학생을 검색하고 소속과 접수 이력을 확인합니다. 새 학년도부터 전입·전출·개별 정정과 코드 발급도 지원합니다. **학년도 전환**에서는 학교의 반 배정표와 신입생 명단을 선택하거나 [간편 엑셀 양식](asset/roster-template.xlsx)을 사용합니다. 관리자 확정 전에는 현재 학년도가 유지됩니다. [학년도 전환 운영 안내](doc/2027-rollover.md)에서 파일 작성, 검토, 배포 및 검증 방법을 확인하세요.
 
 ### 4. 백엔드 — Firebase (되돌릴 길을 남겨 둔 채로)
 - **기본값은 Firebase 입니다.** 인증은 Firebase Auth, 데이터는 Firestore, 학생 작품 파일은 Firebase Storage 에 저장됩니다.
@@ -74,7 +74,9 @@ soro/
 │                         #     script.google.com 에 붙여넣고 재배포해야
 │                         #     실제로 반영됩니다.
 ├── firebase-backend.js   # Firestore·Auth·Storage 를 다루는 백엔드 (ES 모듈)
-├── school-ui.js          # 학년도 전환과 일회용 코드 발급 화면
+├── school-ui.js          # 학생 관리 및 학년도 전환 화면
+├── school-reader.js      # 브라우저에서 학교 파일을 읽는 워커
+├── school-import.mjs     # 열 연결, 기존 계정 대조와 예외 처리
 ├── api/school-year.mjs   # 명단 검토·확정, 가입, 인증, 코드 발급
 ├── api/reset-password.mjs # 학생용 비밀번호 초기화 HTTP 진입점
 ├── server/               # Firebase 관리자 인증·초기화 처리 (서버 전용)
@@ -161,7 +163,7 @@ soro/
 ## 🚀 시작하기 & 로컬 실행 방법
 
 ### 1. 로컬에서 실행하기
-이 저장소를 로컬 컴퓨터로 복제(Clone)하거나 다운로드한 후, 브라우저에서 직접 실행할 수 있습니다.
+Node.js 24에서 빌드하면 엑셀 읽기에 사용하는 SheetJS와 간편 양식까지 public 폴더에 준비됩니다. 관리자 API 사용에는 같은 주소에서 실행되는 서버와 Firebase 설정이 필요합니다.
 ```bash
 # 1. 저장소 클론
 git clone <repository-url>
@@ -169,8 +171,10 @@ git clone <repository-url>
 # 2. 프로젝트 폴더 진입
 cd soro
 
-# 3. 로컬 서버 실행 (또는 index.html 더블클릭)
-# VS Code를 사용하신다면 'Live Server' 확장 프로그램 실행을 권장합니다.
+# 3. 의존성 설치와 빌드
+npm ci
+npm run build
+# 정적 화면은 public 폴더에서 HTTP 서버로 확인합니다.
 ```
 
 ---

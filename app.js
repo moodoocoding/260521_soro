@@ -6401,7 +6401,7 @@ window.selectAdminGradeFilter = function(grade) {
 // 5. Fetch All Submissions (Bulk & Fallback Hybrid Acceleration)
 let adminFetchId = 0;
 async function fetchAndRenderAdminData() {
-  if (adminCurrentTabMode === "year") return openYearPanel();
+  if (["year","students"].includes(adminCurrentTabMode)) return openYearPanel(adminCurrentTabMode);
   const requestId = ++adminFetchId;
   const year = adminYear;
   if (schoolYear > 2026) {
@@ -7040,13 +7040,17 @@ window.toggleContestLock = async function (contestId) {
 // 듀얼 모드 탭 전환 함수
 window.setAdminTabMode = function(mode) {
   adminCurrentTabMode = mode;
-  const inYear = mode === "year";
+  const inYear = mode === "year" || mode === "students";
   document.getElementById("admin-year-area").hidden = !inYear;
   if (!inYear) clearYearPanel();
   document.getElementById("admin-drawer").classList.toggle("archive-year",mode === "contest" && adminYear !== schoolYear);
   document.getElementById("admin-summary").hidden = inYear;
-  document.getElementById("btn-tab-year").classList.toggle("active",inYear);
-  if (inYear) return openYearPanel();
+  for (const key of ["year","students"]) {
+    const button = document.getElementById("btn-tab-"+key);
+    button.classList.toggle("active",mode === key);
+    button.setAttribute("aria-pressed",String(mode === key));
+  }
+  if (inYear) return openYearPanel(mode);
   
   const tabContest = document.getElementById("btn-tab-contest");
   const tabZepQuiz = document.getElementById("btn-tab-zepquiz");

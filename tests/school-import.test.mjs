@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import XLSX from "xlsx";
+import { suggest, extract, reconcile } from "../school-import.mjs";
+import { studentCode,reviewRoster } from "../server/roster.mjs";
+
+const book=XLSX.read(await readFile(new URL("../asset/roster-template.xlsx",import.meta.url)),{type:"buffer"});
+const [returning,first]=book.SheetNames.map(name=>XLSX.utils.sheet_to_json(book.Sheets[name],{header:1,blankrows:false}));
+const list=[3,4,5,6].map(grade=>({grade,classNum:1,number:2,uid:"user"+grade,name:"예시"+String.fromCharCode(44032+grade),registered:true}));
+const roster=list.map(p=>({...p,code:studentCode(p.uid)}));
+const sheet={name:"반배정표",rows:[returning[0],...[1,2,3,4,5].map(g=>[g,1,2,roster.find(p=>p.grade===g)?.name||"가상학생",1,3])]};
+const freshmen={name:"신입생",rows:[first[0],[1,2,"예시입학"]]};
+const read=(data,type="promotion")=>{
+  const {header,map}=suggest(data,type,2026);
+  const result=extract(data,type,header,map);
+  assert.deepEqual(result.errors,[]);
+  return result.records;
+};
+const rows=()=>[...read(sheet),...read(freshmen,"freshmen")];
+const review=r=>reviewRoster(list,r.csv,r.classes,2027);
+test("blank template contains only two header rows, mapped end to end without student codes",()=>{
+  assert.deepEqual(book.SheetNames,["반배정표","신입생"]);
+  assert.deepEqual(returning,[["기존 학년","기존 반","기존 번호","이름","새 반","새 번호"]]);
+  assert.deepEqual(first,[["반","번호","이름"]]);
+  const r=reconcile(roster,rows());
+  const report=review(r);
+  assert.deepEqual(report.errors,[]);
+  assert.equal(report.total,6);
+  assert.deepEqual(report.counts,{진급:3,졸업:1,신입:1,미가입:2,전입:0,전출:0,유급:0,중복:0});
+  assert.equal(report.rows[2].code,studentCode("user3"));
+  assert.deepEqual(report.classes,{1:1,2:1,3:1,4:1,5:1,6:1});
+});
+test("Korean aliases, rearranged columns, title rows, numeric suffixes and extra personal columns",()=>{
+  const table={name:"학교",rows:[["2027년 배정"],[],["학생명","작년번호","작년학년","작년반","배정학급","새 출석번호","전화번호"],["가상가","02번","03학년","1반","03","4","제외"]]};
+  const [record]=read(table);
+  assert.equal(record.source,"학교 4행");
+  assert.equal(record.nextGrade,4);
+  assert.equal(record.nextRoom,3);
+  assert.equal(record.nextNumber,4);
+  assert(!reconcile([], [record]).csv.includes("제외"));
+  const grouped={name:"학교",rows:[["2026학년도","2026학년도","2026학년도",null,"2027학년도","2027학년도","2027학년도"],["학년","반","번호","성명","학년","반","번호"],[3,2,4,"예시학생",4,3,7]]};
+  assert.equal(read(grouped)[0].nextRoom,3);
+});
+test("manual mapping, incorrect headers, blank values and duplicate seats",()=>{
+  const bad={name:"내역",rows:[["하나","둘","셋"],[1,1,"예시"]]};
+  assert.throws(()=>read(bad,"freshmen"),/서로 다른 열/);
+  assert.throws(()=>extract(bad,"freshmen",0,{nextRoom:0,nextNumber:0,name:2}),/서로 다른 열/);
+  assert.equal(extract(bad,"freshmen",0,{nextRoom:0,nextNumber:1,name:2}).records.length,1);
+  bad.rows[1][1]="";
+  assert.match(extract(bad,"freshmen",0,{nextRoom:0,nextNumber:1,name:2}).errors[0],/2행/);
+  const data=rows();
+  data.push({...data[0]});
+  const result=reconcile(roster,data);
+  assert.equal(result.csv,null);
+  assert.equal(result.errors.length,2);
+});
+test("a missing student, ambiguous name and rename require separate decisions, never match by name",()=>{
+  const data=rows();
+  data[2].name="변경이름";
+  data[3].classNum=2;
+  const blocked=reconcile(roster,data);
+  assert.equal(blocked.csv,null);
+  assert.equal(blocked.pending,3);
+  const choices=Object.fromEntries(blocked.questions.map(q=>[q.id,q.options[0]]));
+  const checked=review(reconcile(roster,data,choices));
+  assert.deepEqual(checked.errors,[]);
+  assert.equal(checked.rows[2].name,"변경이름");
+  assert.equal(checked.rows[2].previousName,roster[0].name);
+  assert.equal(checked.rows[3].code,"");
+  assert.equal(checked.counts.전출,1);
+});
+test("repeat grades without previous accounts and transfers are explicit",()=>{
+  const extra={name:"예외",rows:[[...returning[0],"새 학년"],[2,2,3,"가상유급",1,9,2],[null,null,null,"가상전입",1,5,3]]};
+  const data=[...rows(),...read(extra)];
+  const start=reconcile(roster,data);
+  assert.equal(start.pending,2);
+  const report=review(reconcile(roster,data,Object.fromEntries(start.questions.map(q=>[q.id,q.options[0]]))));
+  assert.deepEqual(report.errors,[]);
+  assert.equal(report.counts.전입,1);
+  assert.equal(report.counts.유급,1);
+  const duplicate="구분,학생 코드,이름,이전 학년,이전 반,이전 번호,새 학년,새 반,새 번호\n유급,,가상,3,1,2,3,1,2";
+  assert(reviewRoster(list,duplicate,report.classes,2027).errors.some(e=>e.why.includes("이미 등록")));
+});
